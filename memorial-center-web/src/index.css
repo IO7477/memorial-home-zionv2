@@ -1,0 +1,13 @@
+@import "tailwindcss";
+@import "./styles/design-tokens.css";
+@import "leaflet/dist/leaflet.css";
+
+@layer base {
+  body {
+    background-color: var(--color-surface-canvas);
+    color: var(--color-ink-primary);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+}

@@ -1,0 +1,138 @@
+import { z } from 'zod'
+
+export const USER_ROLES = [
+  'Admin',
+  'Manager',
+  'Sales Agent',
+  'Cashier',
+  'Customer',
+] as const
+
+export const UserRoleSchema = z.enum(USER_ROLES)
+export type UserRole = z.infer<typeof UserRoleSchema>
+
+export const UserSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  email: z.email(),
+  role: UserRoleSchema,
+})
+export type User = z.infer<typeof UserSchema>
+
+export const LOT_STATUSES = [
+  'Available',
+  'Reserved',
+  'Sold',
+  'Occupied',
+  'Maintenance',
+] as const
+
+export const LotStatusSchema = z.enum(LOT_STATUSES)
+export type LotStatus = z.infer<typeof LotStatusSchema>
+
+export const LOT_TYPES = [
+  'Lawn Lot',
+  'Garden Lot',
+  'Family Estate',
+  'Columbarium Niche',
+] as const
+
+export const LotTypeSchema = z.enum(LOT_TYPES)
+export type LotType = z.infer<typeof LotTypeSchema>
+
+/**
+ * [y, x] coordinate pair in Leaflet CRS.Simple 1000x800 space (y: 0..800, x: 0..1000).
+ */
+export const CoordinatePairSchema = z.tuple([z.number(), z.number()])
+export type CoordinatePair = z.infer<typeof CoordinatePairSchema>
+
+export const LotSchema = z.object({
+  id: z.string().min(1),
+  code: z.string().min(1),
+  section: z.string().min(1),
+  block: z.string().min(1),
+  type: LotTypeSchema,
+  status: LotStatusSchema,
+  price: z.number().nonnegative(),
+  dimensions: z.string().min(1),
+  polygonCoords: z.array(CoordinatePairSchema).min(3),
+  notes: z.string().optional(),
+})
+export type Lot = z.infer<typeof LotSchema>
+
+export const DeceasedRecordSchema = z.object({
+  id: z.string().min(1),
+  fullName: z.string().min(1),
+  birthDate: z.string().min(1),
+  deathDate: z.string().min(1),
+  intermentDate: z.string().min(1),
+  lotId: z.string().min(1),
+  section: z.string().min(1),
+  lotCode: z.string().min(1),
+})
+export type DeceasedRecord = z.infer<typeof DeceasedRecordSchema>
+
+export const INQUIRY_STATUSES = [
+  'Pending',
+  'Approved - Awaiting Payment',
+  'Completed',
+  'Released',
+] as const
+
+export const InquiryStatusSchema = z.enum(INQUIRY_STATUSES)
+export type InquiryStatus = z.infer<typeof InquiryStatusSchema>
+
+export const INQUIRY_TYPES = ['Inquiry', 'Hold Request'] as const
+
+export const InquiryTypeSchema = z.enum(INQUIRY_TYPES)
+export type InquiryType = z.infer<typeof InquiryTypeSchema>
+
+export const InquirySchema = z.object({
+  id: z.string().min(1),
+  lotId: z.string().min(1),
+  lotCode: z.string().min(1),
+  customerName: z.string().min(1),
+  customerEmail: z.email(),
+  customerPhone: z.string().min(1),
+  type: InquiryTypeSchema,
+  status: InquiryStatusSchema,
+  notes: z.string(),
+  createdAt: z.string().min(1),
+})
+export type Inquiry = z.infer<typeof InquirySchema>
+
+export const PAYMENT_METHODS = ['Cash', 'Bank Transfer', 'Check'] as const
+
+export const PaymentMethodSchema = z.enum(PAYMENT_METHODS)
+export type PaymentMethod = z.infer<typeof PaymentMethodSchema>
+
+export const PaymentRecordSchema = z.object({
+  id: z.string().min(1),
+  inquiryId: z.string().min(1),
+  lotId: z.string().min(1),
+  lotCode: z.string().min(1),
+  amount: z.number().positive(),
+  method: PaymentMethodSchema,
+  receiptNumber: z.string().min(1),
+  recordedBy: z.string().min(1),
+  createdAt: z.string().min(1),
+})
+export type PaymentRecord = z.infer<typeof PaymentRecordSchema>
+
+export const ServicePackageSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  category: z.string().min(1),
+  price: z.number().nonnegative(),
+  description: z.string().min(1),
+  inclusions: z.array(z.string().min(1)).min(1),
+})
+export type ServicePackage = z.infer<typeof ServicePackageSchema>
+
+export type LotPatch = Partial<Omit<Lot, 'id'>>
+export type CreateDeceasedInput = Omit<DeceasedRecord, 'id'>
+export type DeceasedPatch = Partial<Omit<DeceasedRecord, 'id'>>
+export type CreateInquiryInput = Omit<Inquiry, 'id' | 'status' | 'createdAt'>
+export type RecordPaymentInput = Omit<PaymentRecord, 'id' | 'createdAt' | 'receiptNumber'> & {
+  receiptNumber?: string
+}

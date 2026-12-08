@@ -1,0 +1,28 @@
+:root {
+  /* Surfaces & Ink (Crisp Botanical & Slate) */
+  --color-surface-canvas: #FAFAFA;
+  --color-surface-card: #FFFFFF;
+  --color-surface-subtle: #E6EFEA;   /* Sage Mist */
+  --color-ink-primary: #1A1D20;      /* Charcoal */
+  --color-ink-secondary: #525B60;
+  --color-border-subtle: #D8E0DC;
+
+  /* Brand + Gold Accent */
+  --color-brand-primary: #2E5E4E;    /* Forest Green */
+  --color-brand-primary-hover: #23493C;
+  --color-brand-accent: #C5A059;     /* Muted Gold (CTAs, highlights, badges) */
+  --color-brand-accent-soft: #F6EFE0;
+
+  /* Semantic Map & Lot Statuses */
+  --color-status-available: #2E7D5B;
+  --color-status-reserved: #C9821E;
+  --color-status-sold: #3B6B9B;
+  --color-status-occupied: #64748B;
+  --color-status-maintenance: #B9382C;
+  --color-status-highlight: #C5A059; /* Gold pulse ring on active lot */
+
+  /* Typography */
+  --font-display: 'Newsreader', Georgia, serif;
+  --font-sans: 'Inter', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+}
