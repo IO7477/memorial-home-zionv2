@@ -1,3 +1,4 @@
+import { SEED_SECTIONS } from '../data/sections'
 import {
   SEED_DECEASED,
   SEED_INQUIRIES,
@@ -10,18 +11,20 @@ import type {
   DeceasedRecord,
   Inquiry,
   Lot,
+  ParkSection,
   PaymentRecord,
   ServicePackage,
   User,
 } from '../types/schemas'
 
 export const STORAGE_KEYS = {
-  lots: 'mhz_v1_lots',
-  deceased: 'mhz_v1_deceased',
-  inquiries: 'mhz_v1_inquiries',
-  payments: 'mhz_v1_payments',
-  packages: 'mhz_v1_packages',
-  currentUser: 'mhz_v1_current_user',
+  sections: 'mhz_v2_sections',
+  lots: 'mhz_v2_lots',
+  deceased: 'mhz_v2_deceased',
+  inquiries: 'mhz_v2_inquiries',
+  payments: 'mhz_v2_payments',
+  packages: 'mhz_v2_packages',
+  currentUser: 'mhz_v2_current_user',
 } as const
 
 export type StorageKey = (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS]
@@ -45,6 +48,8 @@ function getDefaultCustomerUser(): User {
 
 function getSeedForKey(key: StorageKey): unknown {
   switch (key) {
+    case STORAGE_KEYS.sections:
+      return cloneData<ParkSection[]>(SEED_SECTIONS)
     case STORAGE_KEYS.lots:
       return cloneData<Lot[]>(SEED_LOTS)
     case STORAGE_KEYS.deceased:

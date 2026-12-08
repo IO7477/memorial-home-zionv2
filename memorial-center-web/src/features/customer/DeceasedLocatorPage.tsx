@@ -6,7 +6,7 @@ import { useNavigate } from 'react-router-dom'
 import { deceasedService } from '../../services/deceasedService'
 import type { DeceasedRecord } from '../../types/schemas'
 
-const SAMPLE_QUERIES = ['Bautista', 'Cruz', 'LA-B1-L01', 'Cypress Grove'] as const
+const SAMPLE_QUERIES = ['Bautista', 'Cruz', 'L0001-A', 'Memory Lawns 1'] as const
 
 export function DeceasedLocatorPage() {
   const [query, setQuery] = useState('')

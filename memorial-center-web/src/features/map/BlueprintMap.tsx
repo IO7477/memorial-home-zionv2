@@ -24,12 +24,14 @@ import { MapLegend } from './MapLegend'
 
 interface BlueprintMapProps {
   mode: MapMode
+  sectionId?: string | null
   highlightedLotId?: string | null
   renderInspectorFooter?: (lot: Lot) => ReactNode
 }
 
 export function BlueprintMap({
   mode,
+  sectionId = null,
   highlightedLotId = null,
   renderInspectorFooter,
 }: BlueprintMapProps) {
@@ -47,8 +49,8 @@ export function BlueprintMap({
     isLoading,
     isError,
   } = useQuery({
-    queryKey: ['lots'],
-    queryFn: () => lotService.getAll(),
+    queryKey: sectionId ? ['lots', sectionId] : ['lots'],
+    queryFn: () => (sectionId ? lotService.getBySection(sectionId) : lotService.getAll()),
   })
 
   const matchingIds = useMemo(
@@ -90,16 +92,18 @@ export function BlueprintMap({
     overlay.addTo(map)
 
     const markersLayer = L.layerGroup().addTo(map)
-    for (const marker of SECTION_LABELS) {
-      L.marker(marker.coords, {
-        interactive: false,
-        icon: L.divIcon({
-          className: 'mhz-div-icon',
-          iconSize: [220, 28],
-          iconAnchor: [110, 14],
-          html: `<div style="display:inline-flex;align-items:center;justify-content:center;width:220px;padding:3px 10px;border-radius:9999px;background:rgba(46,94,78,0.92);color:#FFFFFF;font-family:var(--font-display);font-size:12px;font-weight:500;letter-spacing:0.02em;box-shadow:0 1px 4px rgba(0,0,0,0.16);white-space:nowrap;">${marker.label}</div>`,
-        }),
-      }).addTo(markersLayer)
+    if (!sectionId) {
+      for (const marker of SECTION_LABELS) {
+        L.marker(marker.coords, {
+          interactive: false,
+          icon: L.divIcon({
+            className: 'mhz-div-icon',
+            iconSize: [220, 28],
+            iconAnchor: [110, 14],
+            html: `<div style="display:inline-flex;align-items:center;justify-content:center;width:220px;padding:3px 10px;border-radius:9999px;background:rgba(46,94,78,0.92);color:#FFFFFF;font-family:var(--font-display);font-size:12px;font-weight:500;letter-spacing:0.02em;box-shadow:0 1px 4px rgba(0,0,0,0.16);white-space:nowrap;">${marker.label}</div>`,
+          }),
+        }).addTo(markersLayer)
+      }
     }
 
     for (const marker of AMENITY_MARKERS) {
@@ -127,7 +131,7 @@ export function BlueprintMap({
       mapRef.current = null
       map.remove()
     }
-  }, [])
+  }, [sectionId])
 
   // Render/update lot polygons whenever lots, filters, selection, or mode change
   useEffect(() => {

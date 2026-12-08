@@ -7,6 +7,12 @@ export const lotService = {
     return readStorage<Lot[]>(STORAGE_KEYS.lots)
   },
 
+  async getBySection(sectionId: string): Promise<Lot[]> {
+    await simulateLatency()
+    const lots = readStorage<Lot[]>(STORAGE_KEYS.lots)
+    return lots.filter((lot) => lot.sectionId === sectionId)
+  },
+
   async getById(id: string): Promise<Lot | undefined> {
     await simulateLatency()
     const lots = readStorage<Lot[]>(STORAGE_KEYS.lots)

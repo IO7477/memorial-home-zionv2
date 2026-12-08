@@ -40,18 +40,81 @@ export const LOT_TYPES = [
 export const LotTypeSchema = z.enum(LOT_TYPES)
 export type LotType = z.infer<typeof LotTypeSchema>
 
+export const LOT_TIERS = ['Regular', 'Premium', 'Special Premium'] as const
+export const LotTierSchema = z.enum(LOT_TIERS)
+export type LotTier = z.infer<typeof LotTierSchema>
+
+export const SECTION_CATEGORIES = ['Lawn', 'Family Estate'] as const
+export const SectionCategorySchema = z.enum(SECTION_CATEGORIES)
+export type SectionCategory = z.infer<typeof SectionCategorySchema>
+
 /**
  * [y, x] coordinate pair in Leaflet CRS.Simple 1000x800 space (y: 0..800, x: 0..1000).
  */
 export const CoordinatePairSchema = z.tuple([z.number(), z.number()])
 export type CoordinatePair = z.infer<typeof CoordinatePairSchema>
 
+export const SectionNeighborSchema = z.object({
+  label: z.string().min(1),
+  targetSectionId: z.string().min(1),
+  position: CoordinatePairSchema,
+})
+export type SectionNeighbor = z.infer<typeof SectionNeighborSchema>
+
+export const ParkSectionSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  pageRef: z.string().min(1),
+  category: SectionCategorySchema,
+  isDigitized: z.boolean(),
+  overviewPolygonCoords: z.array(CoordinatePairSchema).min(3),
+  labelPosition: CoordinatePairSchema,
+  blueprintImageUrl: z.string().optional(),
+  bounds: z.tuple([CoordinatePairSchema, CoordinatePairSchema]),
+  neighbors: z.array(SectionNeighborSchema),
+})
+export type ParkSection = z.infer<typeof ParkSectionSchema>
+
+export const LotSlotOverrideSchema = z.object({
+  tier: LotTierSchema.optional(),
+  hasTree: z.boolean().optional(),
+  status: LotStatusSchema.optional(),
+  price: z.number().nonnegative().optional(),
+})
+export type LotSlotOverride = z.infer<typeof LotSlotOverrideSchema>
+
+export const LotBlockSchema = z.object({
+  id: z.string().min(1),
+  sectionId: z.string().min(1),
+  blockCode: z.string().min(1),
+  gridRows: z.number().int().positive(),
+  gridCols: z.number().int().positive(),
+  cornerCoords: z.tuple([
+    CoordinatePairSchema,
+    CoordinatePairSchema,
+    CoordinatePairSchema,
+    CoordinatePairSchema,
+  ]),
+  activeSlots: z.array(z.string().min(1)).min(1),
+  defaultType: LotTypeSchema,
+  defaultTier: LotTierSchema,
+  defaultPrice: z.number().nonnegative(),
+  dimensions: z.string().min(1),
+  slotOverrides: z.record(z.string(), LotSlotOverrideSchema).optional(),
+})
+export type LotBlock = z.infer<typeof LotBlockSchema>
+
 export const LotSchema = z.object({
   id: z.string().min(1),
   code: z.string().min(1),
+  sectionId: z.string().min(1),
   section: z.string().min(1),
   block: z.string().min(1),
+  blockCode: z.string().min(1),
+  slotLetter: z.string().min(1),
   type: LotTypeSchema,
+  tier: LotTierSchema,
+  hasTree: z.boolean(),
   status: LotStatusSchema,
   price: z.number().nonnegative(),
   dimensions: z.string().min(1),

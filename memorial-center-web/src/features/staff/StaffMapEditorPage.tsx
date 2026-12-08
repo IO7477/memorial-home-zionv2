@@ -1,47 +1,69 @@
+import { useQuery } from '@tanstack/react-query'
 import { animate } from 'animejs'
-import { CheckCircle2, Eye } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { ArrowLeft, Eye } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { StaffToastBanner } from '../../components/StaffToastBanner'
+import { lotService } from '../../services/lotService'
+import { sectionService } from '../../services/sectionService'
 import type { Lot } from '../../types/schemas'
 import { prefersReducedMotion } from '../../utils/motion'
 import { useAuth } from '../auth/authContext'
 import { BlueprintMap } from '../map/BlueprintMap'
+import { ParkOverviewMap } from '../map/ParkOverviewMap'
 import { StaffLotEditForm } from './StaffLotEditForm'
 import { CAN_EDIT_MAP_LOTS, hasStaffAccess } from './staffPermissions'
 
 export function StaffMapEditorPage() {
   const { user } = useAuth()
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const sectionParam = searchParams.get('section')
   const highlightedLotId = searchParams.get('lot')
 
   const [savedNotice, setSavedNotice] = useState<string | null>(null)
-  const toastRef = useRef<HTMLDivElement | null>(null)
+  const level2Ref = useRef<HTMLDivElement | null>(null)
 
   const canEdit = hasStaffAccess(user?.role, CAN_EDIT_MAP_LOTS)
 
+  const sectionsQuery = useQuery({
+    queryKey: ['sections'],
+    queryFn: () => sectionService.getAll(),
+  })
+
+  const allLotsQuery = useQuery({
+    queryKey: ['lots'],
+    queryFn: () => lotService.getAll(),
+    enabled: Boolean(highlightedLotId) && !sectionParam,
+  })
+
+  const activeSectionId = useMemo(() => {
+    if (sectionParam) return sectionParam
+    if (highlightedLotId && allLotsQuery.data) {
+      return allLotsQuery.data.find((l) => l.id === highlightedLotId)?.sectionId ?? null
+    }
+    return null
+  }, [sectionParam, highlightedLotId, allLotsQuery.data])
+
+  const activeSection = useMemo(
+    () => (sectionsQuery.data ?? []).find((s) => s.id === activeSectionId) ?? null,
+    [sectionsQuery.data, activeSectionId],
+  )
+
   useEffect(() => {
-    if (!savedNotice) return
+    const el = level2Ref.current
+    if (!activeSectionId || !el || prefersReducedMotion()) return
 
-    const toastEl = toastRef.current
-    const anim =
-      toastEl && !prefersReducedMotion()
-        ? animate(toastEl, {
-            opacity: [0, 1],
-            translateY: [-6, 0],
-            duration: 180,
-            ease: 'outQuad',
-          })
-        : null
-
-    const timer = window.setTimeout(() => {
-      setSavedNotice(null)
-    }, 3200)
+    const anim = animate(el, {
+      opacity: [0, 1],
+      translateY: [8, 0],
+      duration: 180,
+      ease: 'outQuad',
+    })
 
     return () => {
-      anim?.revert()
-      window.clearTimeout(timer)
+      anim.revert()
     }
-  }, [savedNotice])
+  }, [activeSectionId])
 
   function renderInspectorFooter(lot: Lot) {
     if (!canEdit) {
@@ -88,37 +110,56 @@ export function StaffMapEditorPage() {
               color: 'var(--color-ink-primary)',
             }}
           >
-            {canEdit ? 'Interactive Map Editor' : 'Park Lot Blueprint (View Only)'}
+            {activeSection
+              ? `${activeSection.name} · ${canEdit ? 'Map Editor' : 'View Only'}`
+              : canEdit
+                ? 'Park Overview & Map Editor'
+                : 'Park Overview (View Only)'}
           </h1>
           <p className="mt-0.5 text-sm" style={{ color: 'var(--color-ink-secondary)' }}>
-            {canEdit
-              ? 'Select any lot polygon to update its status, published price, or internal notes.'
-              : 'Inspect all 5 granular lot statuses and plot details.'}
+            {activeSection
+              ? `${activeSection.category} (${activeSection.pageRef}) — Select any lot polygon to inspect or update its status, price, and notes.`
+              : 'Select a digitized section to inspect or edit individual block-generated lots.'}
           </p>
         </div>
 
-        {savedNotice && (
-          <div
-            ref={toastRef}
-            role="status"
-            className="inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold shadow-xs"
-            style={{
-              backgroundColor: '#E8F4EE',
-              borderColor: '#B8DEC9',
-              color: 'var(--color-status-available)',
-            }}
-          >
-            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{savedNotice}</span>
-          </div>
-        )}
+        <div className="flex flex-wrap items-center gap-2.5">
+          <StaffToastBanner message={savedNotice} onDismiss={() => setSavedNotice(null)} />
+
+          {activeSectionId && (
+            <button
+              type="button"
+              onClick={() => setSearchParams({})}
+              className="inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold cursor-pointer"
+              style={{
+                backgroundColor: 'var(--color-surface-card)',
+                borderColor: 'var(--color-border-subtle)',
+                color: 'var(--color-brand-primary)',
+              }}
+            >
+              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Back to Park Overview</span>
+            </button>
+          )}
+        </div>
       </header>
 
-      <BlueprintMap
-        mode="staff"
-        highlightedLotId={highlightedLotId}
-        renderInspectorFooter={renderInspectorFooter}
-      />
+      {activeSectionId ? (
+        <div ref={level2Ref}>
+          <BlueprintMap
+            key={activeSectionId}
+            mode="staff"
+            sectionId={activeSectionId}
+            highlightedLotId={highlightedLotId}
+            renderInspectorFooter={renderInspectorFooter}
+          />
+        </div>
+      ) : (
+        <ParkOverviewMap
+          mode="staff"
+          onSelectSection={(sectionId) => setSearchParams({ section: sectionId })}
+        />
+      )}
     </div>
   )
 }

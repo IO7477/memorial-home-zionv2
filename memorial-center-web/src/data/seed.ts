@@ -1,14 +1,14 @@
+import { generateLotsFromBlock } from '../features/map/geometry'
 import type {
-  CoordinatePair,
   DeceasedRecord,
   Inquiry,
   Lot,
-  LotStatus,
-  LotType,
+  LotBlock,
   PaymentRecord,
   ServicePackage,
   User,
 } from '../types/schemas'
+import { SEED_SECTIONS } from './sections'
 
 export const SEED_USERS: User[] = [
   {
@@ -43,155 +43,199 @@ export const SEED_USERS: User[] = [
   },
 ]
 
-interface LotBlueprintSpec {
-  id: string
-  code: string
-  section: string
-  block: string
-  type: LotType
-  status: LotStatus
-  price: number
-  dimensions: string
-  y1: number
-  y2: number
-  x1: number
-  x2: number
-  notes?: string
-}
-
-function makeRectPolygon(y1: number, y2: number, x1: number, x2: number): CoordinatePair[] {
-  return [
-    [y1, x1],
-    [y1, x2],
-    [y2, x2],
-    [y2, x1],
-  ]
-}
-
-const LAWN_A_STATUSES: LotStatus[] = [
-  'Occupied',
-  'Occupied',
-  'Available',
-  'Reserved',
-  'Available',
-  'Sold',
-  'Available',
-  'Occupied',
-  'Available',
-  'Maintenance',
-  'Available',
-  'Reserved',
-  'Occupied',
-  'Available',
-  'Sold',
-  'Available',
-  'Occupied',
-  'Available',
-  'Reserved',
-  'Available',
+const SLOTS_20 = [
+  'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J',
+  'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T',
 ]
 
-const LAWN_B_STATUSES: LotStatus[] = [
-  'Available',
-  'Occupied',
-  'Available',
-  'Sold',
-  'Available',
-  'Reserved',
-  'Occupied',
-  'Available',
-  'Available',
-  'Available',
-  'Occupied',
-  'Available',
-  'Maintenance',
-  'Reserved',
-  'Available',
-  'Occupied',
-  'Available',
-  'Available',
-  'Available',
-  'Available',
+const SLOTS_12 = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L']
+
+const SLOTS_15_CURVED = [
+  'A', 'B', 'C', 'D', 'E', 'F',
+  'G', 'H', 'I', 'J', 'K', 'L',
+  'M', 'N', 'O',
 ]
 
-function buildSectionLots(
-  sectionName: string,
-  prefix: 'LA' | 'LB',
-  statuses: LotStatus[],
-  block1Y: [number, number],
-  block2Y: [number, number],
-): Lot[] {
-  const specs: LotBlueprintSpec[] = []
+export const SEED_BLOCKS: LotBlock[] = [
+  // Pilot Section 1: Memory Lawns 1 (Page 01) — 4 sample blocks
+  {
+    id: 'blk-ml1-l0001',
+    sectionId: 'memory-lawns-1',
+    blockCode: 'L0001',
+    gridRows: 2,
+    gridCols: 10,
+    cornerCoords: [
+      [690, 90],
+      [690, 890],
+      [560, 890],
+      [560, 90],
+    ],
+    activeSlots: SLOTS_20,
+    defaultType: 'Lawn Lot',
+    defaultTier: 'Regular',
+    defaultPrice: 95000,
+    dimensions: '1.0m × 2.5m',
+    slotOverrides: {
+      A: { status: 'Occupied' },
+      B: { status: 'Occupied' },
+      D: { status: 'Reserved' },
+      F: { status: 'Sold' },
+      H: { status: 'Occupied', hasTree: true },
+      J: { status: 'Maintenance' },
+      L: { status: 'Reserved' },
+      O: { status: 'Sold' },
+    },
+  },
+  {
+    id: 'blk-ml1-l0002',
+    sectionId: 'memory-lawns-1',
+    blockCode: 'L0002',
+    gridRows: 2,
+    gridCols: 10,
+    cornerCoords: [
+      [520, 90],
+      [520, 890],
+      [390, 890],
+      [390, 90],
+    ],
+    activeSlots: SLOTS_20,
+    defaultType: 'Lawn Lot',
+    defaultTier: 'Regular',
+    defaultPrice: 95000,
+    dimensions: '1.0m × 2.5m',
+    slotOverrides: {
+      C: { status: 'Occupied' },
+      E: { status: 'Available', tier: 'Premium', price: 115000, hasTree: true },
+      G: { status: 'Occupied' },
+      I: { status: 'Reserved' },
+      M: { status: 'Available', tier: 'Premium', price: 115000 },
+    },
+  },
+  {
+    id: 'blk-ml1-l0003',
+    sectionId: 'memory-lawns-1',
+    blockCode: 'L0003',
+    gridRows: 2,
+    gridCols: 10,
+    cornerCoords: [
+      [350, 90],
+      [350, 890],
+      [220, 890],
+      [220, 90],
+    ],
+    activeSlots: SLOTS_20,
+    defaultType: 'Lawn Lot',
+    defaultTier: 'Premium',
+    defaultPrice: 120000,
+    dimensions: '1.0m × 2.5m',
+    slotOverrides: {
+      B: { status: 'Occupied' },
+      F: { status: 'Reserved' },
+      K: { status: 'Available', hasTree: true },
+      P: { status: 'Occupied' },
+    },
+  },
+  {
+    id: 'blk-ml1-l0004',
+    sectionId: 'memory-lawns-1',
+    blockCode: 'L0004',
+    gridRows: 2,
+    gridCols: 10,
+    cornerCoords: [
+      [180, 90],
+      [162, 860],
+      [60, 820],
+      [74, 90],
+    ],
+    activeSlots: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'K', 'L', 'M', 'N', 'O', 'P'],
+    defaultType: 'Lawn Lot',
+    defaultTier: 'Special Premium',
+    defaultPrice: 145000,
+    dimensions: '1.0m × 2.5m',
+    slotOverrides: {
+      A: { status: 'Available', hasTree: true },
+      D: { status: 'Sold' },
+      M: { status: 'Maintenance' },
+    },
+  },
 
-  for (let i = 0; i < 20; i++) {
-    const isBlock1 = i < 10
-    const blockNum = isBlock1 ? 1 : 2
-    const lotNum = (i % 10) + 1
-    const col = i % 10
-    const x1 = 60 + col * 88
-    const x2 = x1 + 76
-    const [y1, y2] = isBlock1 ? block1Y : block2Y
-
-    const status = statuses[i]
-    let type: LotType = 'Lawn Lot'
-    let price = 95000
-    let dimensions = '1.0m × 2.5m'
-
-    if (prefix === 'LA' && !isBlock1 && lotNum >= 7) {
-      type = 'Garden Lot'
-      price = 185000
-      dimensions = '2.0m × 2.5m'
-    } else if (prefix === 'LB' && !isBlock1 && lotNum >= 8) {
-      type = 'Family Estate'
-      price = 420000
-      dimensions = '4.0m × 4.0m'
-    } else if (prefix === 'LB' && isBlock1 && lotNum <= 2) {
-      type = 'Columbarium Niche'
-      price = 68000
-      dimensions = '0.4m × 0.4m'
-    }
-
-    const paddedLot = String(lotNum).padStart(2, '0')
-    const code = `${prefix}-B${blockNum}-L${paddedLot}`
-
-    specs.push({
-      id: `lot-${prefix.toLowerCase()}-b${blockNum}-l${paddedLot}`,
-      code,
-      section: sectionName,
-      block: `Block ${blockNum}`,
-      type,
-      status,
-      price,
-      dimensions,
-      y1,
-      y2,
-      x1,
-      x2,
-      notes:
-        status === 'Maintenance'
-          ? 'Scheduled turf restoration and drainage inspection.'
-          : undefined,
-    })
-  }
-
-  return specs.map((spec) => ({
-    id: spec.id,
-    code: spec.code,
-    section: spec.section,
-    block: spec.block,
-    type: spec.type,
-    status: spec.status,
-    price: spec.price,
-    dimensions: spec.dimensions,
-    polygonCoords: makeRectPolygon(spec.y1, spec.y2, spec.x1, spec.x2),
-    ...(spec.notes ? { notes: spec.notes } : {}),
-  }))
-}
-
-export const SEED_LOTS: Lot[] = [
-  ...buildSectionLots('Lawn A — Garden of Peace', 'LA', LAWN_A_STATUSES, [620, 740], [460, 580]),
-  ...buildSectionLots('Lawn B — Cypress Grove', 'LB', LAWN_B_STATUSES, [220, 340], [60, 180]),
+  // Pilot Section 2: Estate of Peace 1 (Page 07) — 3 sample blocks
+  {
+    id: 'blk-eop1-e0001',
+    sectionId: 'estate-of-peace-1',
+    blockCode: 'E0001',
+    gridRows: 2,
+    gridCols: 6,
+    cornerCoords: [
+      [680, 100],
+      [680, 880],
+      [510, 880],
+      [510, 100],
+    ],
+    activeSlots: SLOTS_12,
+    defaultType: 'Family Estate',
+    defaultTier: 'Special Premium',
+    defaultPrice: 420000,
+    dimensions: '4.0m × 4.0m',
+    slotOverrides: {
+      A: { status: 'Occupied' },
+      C: { status: 'Reserved' },
+      E: { status: 'Available', hasTree: true },
+      H: { status: 'Sold' },
+    },
+  },
+  {
+    id: 'blk-eop1-e0002',
+    sectionId: 'estate-of-peace-1',
+    blockCode: 'E0002',
+    gridRows: 2,
+    gridCols: 6,
+    cornerCoords: [
+      [460, 100],
+      [460, 880],
+      [290, 880],
+      [290, 100],
+    ],
+    activeSlots: SLOTS_12,
+    defaultType: 'Family Estate',
+    defaultTier: 'Premium',
+    defaultPrice: 360000,
+    dimensions: '4.0m × 4.0m',
+    slotOverrides: {
+      B: { status: 'Occupied' },
+      G: { status: 'Available', hasTree: true },
+      K: { status: 'Maintenance' },
+    },
+  },
+  {
+    id: 'blk-eop1-e0003',
+    sectionId: 'estate-of-peace-1',
+    blockCode: 'E0003',
+    gridRows: 3,
+    gridCols: 6,
+    cornerCoords: [
+      [240, 100],
+      [240, 880],
+      [64, 835],
+      [64, 100],
+    ],
+    activeSlots: SLOTS_15_CURVED,
+    defaultType: 'Family Estate',
+    defaultTier: 'Regular',
+    defaultPrice: 310000,
+    dimensions: '3.5m × 4.0m',
+    slotOverrides: {
+      D: { status: 'Available', hasTree: true },
+      J: { status: 'Reserved' },
+    },
+  },
 ]
+
+const sectionNamesById = new Map(SEED_SECTIONS.map((sec) => [sec.id, sec.name]))
+
+export const SEED_LOTS: Lot[] = SEED_BLOCKS.flatMap((block) =>
+  generateLotsFromBlock(block, sectionNamesById.get(block.sectionId) ?? block.sectionId),
+)
 
 export const SEED_DECEASED: DeceasedRecord[] = [
   {
@@ -200,9 +244,9 @@ export const SEED_DECEASED: DeceasedRecord[] = [
     birthDate: '1942-03-14',
     deathDate: '2021-11-02',
     intermentDate: '2021-11-06',
-    lotId: 'lot-la-b1-l01',
-    section: 'Lawn A — Garden of Peace',
-    lotCode: 'LA-B1-L01',
+    lotId: 'lot-memory-lawns-1-l0001-a',
+    section: 'Memory Lawns 1',
+    lotCode: 'L0001-A',
   },
   {
     id: 'dec-02',
@@ -210,9 +254,9 @@ export const SEED_DECEASED: DeceasedRecord[] = [
     birthDate: '1948-07-21',
     deathDate: '2022-04-19',
     intermentDate: '2022-04-24',
-    lotId: 'lot-la-b1-l02',
-    section: 'Lawn A — Garden of Peace',
-    lotCode: 'LA-B1-L02',
+    lotId: 'lot-memory-lawns-1-l0001-b',
+    section: 'Memory Lawns 1',
+    lotCode: 'L0001-B',
   },
   {
     id: 'dec-03',
@@ -220,9 +264,9 @@ export const SEED_DECEASED: DeceasedRecord[] = [
     birthDate: '1939-12-08',
     deathDate: '2020-09-15',
     intermentDate: '2020-09-20',
-    lotId: 'lot-la-b1-l08',
-    section: 'Lawn A — Garden of Peace',
-    lotCode: 'LA-B1-L08',
+    lotId: 'lot-memory-lawns-1-l0001-h',
+    section: 'Memory Lawns 1',
+    lotCode: 'L0001-H',
   },
   {
     id: 'dec-04',
@@ -230,9 +274,9 @@ export const SEED_DECEASED: DeceasedRecord[] = [
     birthDate: '1954-05-03',
     deathDate: '2023-01-28',
     intermentDate: '2023-02-02',
-    lotId: 'lot-la-b2-l03',
-    section: 'Lawn A — Garden of Peace',
-    lotCode: 'LA-B2-L03',
+    lotId: 'lot-memory-lawns-1-l0002-c',
+    section: 'Memory Lawns 1',
+    lotCode: 'L0002-C',
   },
   {
     id: 'dec-05',
@@ -240,9 +284,9 @@ export const SEED_DECEASED: DeceasedRecord[] = [
     birthDate: '1945-09-30',
     deathDate: '2024-06-11',
     intermentDate: '2024-06-15',
-    lotId: 'lot-la-b2-l07',
-    section: 'Lawn A — Garden of Peace',
-    lotCode: 'LA-B2-L07',
+    lotId: 'lot-memory-lawns-1-l0002-g',
+    section: 'Memory Lawns 1',
+    lotCode: 'L0002-G',
   },
   {
     id: 'dec-06',
@@ -250,9 +294,9 @@ export const SEED_DECEASED: DeceasedRecord[] = [
     birthDate: '1951-02-17',
     deathDate: '2023-08-05',
     intermentDate: '2023-08-10',
-    lotId: 'lot-lb-b1-l02',
-    section: 'Lawn B — Cypress Grove',
-    lotCode: 'LB-B1-L02',
+    lotId: 'lot-memory-lawns-1-l0003-b',
+    section: 'Memory Lawns 1',
+    lotCode: 'L0003-B',
   },
   {
     id: 'dec-07',
@@ -260,9 +304,9 @@ export const SEED_DECEASED: DeceasedRecord[] = [
     birthDate: '1937-10-12',
     deathDate: '2019-12-22',
     intermentDate: '2019-12-27',
-    lotId: 'lot-lb-b1-l07',
-    section: 'Lawn B — Cypress Grove',
-    lotCode: 'LB-B1-L07',
+    lotId: 'lot-memory-lawns-1-l0003-p',
+    section: 'Memory Lawns 1',
+    lotCode: 'L0003-P',
   },
   {
     id: 'dec-08',
@@ -270,9 +314,9 @@ export const SEED_DECEASED: DeceasedRecord[] = [
     birthDate: '1946-06-25',
     deathDate: '2025-02-14',
     intermentDate: '2025-02-19',
-    lotId: 'lot-lb-b2-l01',
-    section: 'Lawn B — Cypress Grove',
-    lotCode: 'LB-B2-L01',
+    lotId: 'lot-estate-of-peace-1-e0001-a',
+    section: 'Estate of Peace 1',
+    lotCode: 'E0001-A',
   },
   {
     id: 'dec-09',
@@ -280,17 +324,17 @@ export const SEED_DECEASED: DeceasedRecord[] = [
     birthDate: '1941-01-09',
     deathDate: '2024-10-03',
     intermentDate: '2024-10-08',
-    lotId: 'lot-lb-b2-l06',
-    section: 'Lawn B — Cypress Grove',
-    lotCode: 'LB-B2-L06',
+    lotId: 'lot-estate-of-peace-1-e0002-b',
+    section: 'Estate of Peace 1',
+    lotCode: 'E0002-B',
   },
 ]
 
 export const SEED_INQUIRIES: Inquiry[] = [
   {
     id: 'inq-01',
-    lotId: 'lot-la-b1-l04',
-    lotCode: 'LA-B1-L04',
+    lotId: 'lot-memory-lawns-1-l0001-d',
+    lotCode: 'L0001-D',
     customerName: 'Patricia Tolentino',
     customerEmail: 'patricia.tolentino@example.com',
     customerPhone: '+63 917 555 0104',
@@ -301,8 +345,8 @@ export const SEED_INQUIRIES: Inquiry[] = [
   },
   {
     id: 'inq-02',
-    lotId: 'lot-la-b2-l02',
-    lotCode: 'LA-B2-L02',
+    lotId: 'lot-memory-lawns-1-l0001-l',
+    lotCode: 'L0001-L',
     customerName: 'Rafael Manalo',
     customerEmail: 'rafael.manalo@example.com',
     customerPhone: '+63 918 555 0118',
@@ -313,38 +357,38 @@ export const SEED_INQUIRIES: Inquiry[] = [
   },
   {
     id: 'inq-03',
-    lotId: 'lot-la-b2-l09',
-    lotCode: 'LA-B2-L09',
+    lotId: 'lot-memory-lawns-1-l0002-i',
+    lotCode: 'L0002-I',
     customerName: 'Lourdes Evangelista',
     customerEmail: 'lourdes.evangelista@example.com',
     customerPhone: '+63 919 555 0129',
     type: 'Hold Request',
     status: 'Pending',
-    notes: 'Interested in adjacent Garden Lot availability as well.',
+    notes: 'Interested in adjacent shaded lawn plot availability as well.',
     createdAt: '2026-12-06T11:00:00.000Z',
   },
   {
     id: 'inq-04',
-    lotId: 'lot-lb-b1-l06',
-    lotCode: 'LB-B1-L06',
+    lotId: 'lot-estate-of-peace-1-e0001-c',
+    lotCode: 'E0001-C',
     customerName: 'Gabriel Salcedo',
     customerEmail: 'gabriel.salcedo@example.com',
     customerPhone: '+63 920 555 0146',
     type: 'Inquiry',
     status: 'Approved - Awaiting Payment',
-    notes: 'Requested installment schedule details for Lawn B.',
+    notes: 'Requested installment schedule details for Estate of Peace 1.',
     createdAt: '2026-12-07T08:45:00.000Z',
   },
   {
     id: 'inq-05',
-    lotId: 'lot-lb-b2-l04',
-    lotCode: 'LB-B2-L04',
+    lotId: 'lot-estate-of-peace-1-e0003-j',
+    lotCode: 'E0003-J',
     customerName: 'Marisol Pangilinan',
     customerEmail: 'marisol.p@example.com',
     customerPhone: '+63 921 555 0162',
     type: 'Hold Request',
     status: 'Pending',
-    notes: 'Near occupied family plot LB-B2-L06.',
+    notes: 'Near occupied family estate E0002-B.',
     createdAt: '2026-12-08T10:20:00.000Z',
   },
 ]
@@ -353,8 +397,8 @@ export const SEED_PAYMENTS: PaymentRecord[] = [
   {
     id: 'pay-01',
     inquiryId: 'inq-hist-01',
-    lotId: 'lot-la-b1-l06',
-    lotCode: 'LA-B1-L06',
+    lotId: 'lot-memory-lawns-1-l0001-f',
+    lotCode: 'L0001-F',
     amount: 95000,
     method: 'Bank Transfer',
     receiptNumber: 'MHZ-2026-0001',
@@ -364,8 +408,8 @@ export const SEED_PAYMENTS: PaymentRecord[] = [
   {
     id: 'pay-02',
     inquiryId: 'inq-hist-02',
-    lotId: 'lot-la-b2-l05',
-    lotCode: 'LA-B2-L05',
+    lotId: 'lot-memory-lawns-1-l0001-o',
+    lotCode: 'L0001-O',
     amount: 95000,
     method: 'Check',
     receiptNumber: 'MHZ-2026-0002',
@@ -375,9 +419,9 @@ export const SEED_PAYMENTS: PaymentRecord[] = [
   {
     id: 'pay-03',
     inquiryId: 'inq-hist-03',
-    lotId: 'lot-lb-b1-l04',
-    lotCode: 'LB-B1-L04',
-    amount: 95000,
+    lotId: 'lot-estate-of-peace-1-e0001-h',
+    lotCode: 'E0001-H',
+    amount: 420000,
     method: 'Cash',
     receiptNumber: 'MHZ-2026-0003',
     recordedBy: 'Marco Villanueva',
