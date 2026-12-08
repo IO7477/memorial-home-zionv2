@@ -31,10 +31,14 @@ export const SEED_SECTIONS: ParkSection[] = [
     ]),
     labelPosition: svgToLeaflet(212, 288),
     blueprintImageUrl: '/assets/blueprints/page-01.png',
-    bounds: OVERVIEW_BOUNDS,
+    bounds: [
+      [0, 0],
+      [1647.06, 1000],
+    ],
     neighbors: [
-      { label: 'Memory Lawns 5 →', targetSectionId: 'memory-lawns-5', position: [400, 950] },
-      { label: '↓ Memory Lawns 2', targetSectionId: 'memory-lawns-2', position: [30, 500] },
+      { label: 'Connect to Page 02', targetSectionId: 'memory-lawns-2', position: [860, 210] },
+      { label: 'Connect to Page 04', targetSectionId: 'memory-lawns-4', position: [560, 100] },
+      { label: 'Connect to Page 05', targetSectionId: 'memory-lawns-5', position: [440, 610] },
     ],
   },
   {
@@ -214,10 +218,13 @@ export const SEED_SECTIONS: ParkSection[] = [
     ]),
     labelPosition: svgToLeaflet(438, 612),
     blueprintImageUrl: '/assets/blueprints/page-07.png',
-    bounds: OVERVIEW_BOUNDS,
+    bounds: [
+      [0, 0],
+      [607.14, 1000],
+    ],
     neighbors: [
-      { label: 'Plaza of Dignity 1 →', targetSectionId: 'plaza-of-dignity-1', position: [400, 950] },
-      { label: '↑ Memory Lawns 4', targetSectionId: 'memory-lawns-4', position: [770, 500] },
+      { label: 'Connect to Page 04', targetSectionId: 'memory-lawns-4', position: [470, 400] },
+      { label: 'Connect to Page 13', targetSectionId: 'plaza-of-dignity-1', position: [340, 810] },
     ],
   },
   {

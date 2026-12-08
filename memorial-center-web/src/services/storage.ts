@@ -18,13 +18,13 @@ import type {
 } from '../types/schemas'
 
 export const STORAGE_KEYS = {
-  sections: 'mhz_v3_sections',
-  lots: 'mhz_v2_lots',
-  deceased: 'mhz_v2_deceased',
-  inquiries: 'mhz_v2_inquiries',
-  payments: 'mhz_v2_payments',
-  packages: 'mhz_v2_packages',
-  currentUser: 'mhz_v2_current_user',
+  sections: 'mhz_v4_sections',
+  lots: 'mhz_v4_lots',
+  deceased: 'mhz_v4_deceased',
+  inquiries: 'mhz_v4_inquiries',
+  payments: 'mhz_v4_payments',
+  packages: 'mhz_v4_packages',
+  currentUser: 'mhz_v4_current_user',
 } as const
 
 export type StorageKey = (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS]

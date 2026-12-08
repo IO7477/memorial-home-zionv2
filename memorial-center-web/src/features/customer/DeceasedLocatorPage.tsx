@@ -4,9 +4,11 @@ import { Calendar, Compass, MapPin, RefreshCw, Search, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { deceasedService } from '../../services/deceasedService'
-import type { DeceasedRecord } from '../../types/schemas'
+import { sectionService } from '../../services/sectionService'
+import type { DeceasedRecord, ParkSection } from '../../types/schemas'
 
 const SAMPLE_QUERIES = ['Bautista', 'Cruz', 'L0001-A', 'Memory Lawns 1'] as const
+const EMPTY_SECTIONS: ParkSection[] = []
 
 export function DeceasedLocatorPage() {
   const [query, setQuery] = useState('')
@@ -21,6 +23,19 @@ export function DeceasedLocatorPage() {
     queryKey: ['deceased'],
     queryFn: () => deceasedService.getAll(),
   })
+
+  const { data: sections = EMPTY_SECTIONS } = useQuery({
+    queryKey: ['sections'],
+    queryFn: () => sectionService.getAll(),
+  })
+
+  const sectionIdByName = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const sec of sections) {
+      map.set(sec.name, sec.id)
+    }
+    return map
+  }, [sections])
 
   const fuse = useMemo(
     () =>
@@ -39,8 +54,15 @@ export function DeceasedLocatorPage() {
     return fuse.search(trimmedQuery).map((hit) => hit.item)
   }, [fuse, trimmedQuery])
 
-  function handleOpenOnMap(lotId: string) {
-    navigate(`/map?lot=${encodeURIComponent(lotId)}`)
+  function handleOpenOnMap(record: DeceasedRecord) {
+    const sectionId = sectionIdByName.get(record.section)
+    if (sectionId) {
+      navigate(
+        `/map?section=${encodeURIComponent(sectionId)}&lot=${encodeURIComponent(record.lotId)}`,
+      )
+    } else {
+      navigate(`/map?lot=${encodeURIComponent(record.lotId)}`)
+    }
   }
 
   return (
@@ -256,7 +278,7 @@ export function DeceasedLocatorPage() {
               <button
                 key={record.id}
                 type="button"
-                onClick={() => handleOpenOnMap(record.lotId)}
+                onClick={() => handleOpenOnMap(record)}
                 className="group w-full rounded-2xl border p-5 text-left shadow-xs transition-all hover:shadow-md cursor-pointer"
                 style={{
                   backgroundColor: 'var(--color-surface-card)',

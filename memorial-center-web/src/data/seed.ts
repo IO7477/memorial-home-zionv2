@@ -9,6 +9,8 @@ import type {
   User,
 } from '../types/schemas'
 import { SEED_SECTIONS } from './sections'
+import { ESTATE_OF_PEACE_1_BLOCKS } from './sections/estateOfPeace1'
+import { MEMORY_LAWNS_1_BLOCKS } from './sections/memoryLawns1'
 
 export const SEED_USERS: User[] = [
   {
@@ -43,192 +45,9 @@ export const SEED_USERS: User[] = [
   },
 ]
 
-const SLOTS_20 = [
-  'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J',
-  'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T',
-]
-
-const SLOTS_12 = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L']
-
-const SLOTS_15_CURVED = [
-  'A', 'B', 'C', 'D', 'E', 'F',
-  'G', 'H', 'I', 'J', 'K', 'L',
-  'M', 'N', 'O',
-]
-
 export const SEED_BLOCKS: LotBlock[] = [
-  // Pilot Section 1: Memory Lawns 1 (Page 01) — 4 sample blocks
-  {
-    id: 'blk-ml1-l0001',
-    sectionId: 'memory-lawns-1',
-    blockCode: 'L0001',
-    gridRows: 2,
-    gridCols: 10,
-    cornerCoords: [
-      [690, 90],
-      [690, 890],
-      [560, 890],
-      [560, 90],
-    ],
-    activeSlots: SLOTS_20,
-    defaultType: 'Lawn Lot',
-    defaultTier: 'Regular',
-    defaultPrice: 95000,
-    dimensions: '1.0m × 2.5m',
-    slotOverrides: {
-      A: { status: 'Occupied' },
-      B: { status: 'Occupied' },
-      D: { status: 'Reserved' },
-      F: { status: 'Sold' },
-      H: { status: 'Occupied', hasTree: true },
-      J: { status: 'Maintenance' },
-      L: { status: 'Reserved' },
-      O: { status: 'Sold' },
-    },
-  },
-  {
-    id: 'blk-ml1-l0002',
-    sectionId: 'memory-lawns-1',
-    blockCode: 'L0002',
-    gridRows: 2,
-    gridCols: 10,
-    cornerCoords: [
-      [520, 90],
-      [520, 890],
-      [390, 890],
-      [390, 90],
-    ],
-    activeSlots: SLOTS_20,
-    defaultType: 'Lawn Lot',
-    defaultTier: 'Regular',
-    defaultPrice: 95000,
-    dimensions: '1.0m × 2.5m',
-    slotOverrides: {
-      C: { status: 'Occupied' },
-      E: { status: 'Available', tier: 'Premium', price: 115000, hasTree: true },
-      G: { status: 'Occupied' },
-      I: { status: 'Reserved' },
-      M: { status: 'Available', tier: 'Premium', price: 115000 },
-    },
-  },
-  {
-    id: 'blk-ml1-l0003',
-    sectionId: 'memory-lawns-1',
-    blockCode: 'L0003',
-    gridRows: 2,
-    gridCols: 10,
-    cornerCoords: [
-      [350, 90],
-      [350, 890],
-      [220, 890],
-      [220, 90],
-    ],
-    activeSlots: SLOTS_20,
-    defaultType: 'Lawn Lot',
-    defaultTier: 'Premium',
-    defaultPrice: 120000,
-    dimensions: '1.0m × 2.5m',
-    slotOverrides: {
-      B: { status: 'Occupied' },
-      F: { status: 'Reserved' },
-      K: { status: 'Available', hasTree: true },
-      P: { status: 'Occupied' },
-    },
-  },
-  {
-    id: 'blk-ml1-l0004',
-    sectionId: 'memory-lawns-1',
-    blockCode: 'L0004',
-    gridRows: 2,
-    gridCols: 10,
-    cornerCoords: [
-      [180, 90],
-      [162, 860],
-      [60, 820],
-      [74, 90],
-    ],
-    activeSlots: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'K', 'L', 'M', 'N', 'O', 'P'],
-    defaultType: 'Lawn Lot',
-    defaultTier: 'Special Premium',
-    defaultPrice: 145000,
-    dimensions: '1.0m × 2.5m',
-    slotOverrides: {
-      A: { status: 'Available', hasTree: true },
-      D: { status: 'Sold' },
-      M: { status: 'Maintenance' },
-    },
-  },
-
-  // Pilot Section 2: Estate of Peace 1 (Page 07) — 3 sample blocks
-  {
-    id: 'blk-eop1-e0001',
-    sectionId: 'estate-of-peace-1',
-    blockCode: 'E0001',
-    gridRows: 2,
-    gridCols: 6,
-    cornerCoords: [
-      [680, 100],
-      [680, 880],
-      [510, 880],
-      [510, 100],
-    ],
-    activeSlots: SLOTS_12,
-    defaultType: 'Family Estate',
-    defaultTier: 'Special Premium',
-    defaultPrice: 420000,
-    dimensions: '4.0m × 4.0m',
-    slotOverrides: {
-      A: { status: 'Occupied' },
-      C: { status: 'Reserved' },
-      E: { status: 'Available', hasTree: true },
-      H: { status: 'Sold' },
-    },
-  },
-  {
-    id: 'blk-eop1-e0002',
-    sectionId: 'estate-of-peace-1',
-    blockCode: 'E0002',
-    gridRows: 2,
-    gridCols: 6,
-    cornerCoords: [
-      [460, 100],
-      [460, 880],
-      [290, 880],
-      [290, 100],
-    ],
-    activeSlots: SLOTS_12,
-    defaultType: 'Family Estate',
-    defaultTier: 'Premium',
-    defaultPrice: 360000,
-    dimensions: '4.0m × 4.0m',
-    slotOverrides: {
-      B: { status: 'Occupied' },
-      G: { status: 'Available', hasTree: true },
-      K: { status: 'Maintenance' },
-    },
-  },
-  {
-    id: 'blk-eop1-e0003',
-    sectionId: 'estate-of-peace-1',
-    blockCode: 'E0003',
-    gridRows: 3,
-    gridCols: 6,
-    cornerCoords: [
-      [240, 100],
-      [240, 880],
-      [64, 835],
-      [64, 100],
-    ],
-    activeSlots: SLOTS_15_CURVED,
-    defaultType: 'Family Estate',
-    defaultTier: 'Regular',
-    defaultPrice: 310000,
-    dimensions: '3.5m × 4.0m',
-    slotOverrides: {
-      D: { status: 'Available', hasTree: true },
-      J: { status: 'Reserved' },
-    },
-  },
+  ...MEMORY_LAWNS_1_BLOCKS,
+  ...ESTATE_OF_PEACE_1_BLOCKS,
 ]
 
 const sectionNamesById = new Map(SEED_SECTIONS.map((sec) => [sec.id, sec.name]))
@@ -399,7 +218,7 @@ export const SEED_PAYMENTS: PaymentRecord[] = [
     inquiryId: 'inq-hist-01',
     lotId: 'lot-memory-lawns-1-l0001-f',
     lotCode: 'L0001-F',
-    amount: 95000,
+    amount: 120000,
     method: 'Bank Transfer',
     receiptNumber: 'MHZ-2026-0001',
     recordedBy: 'Marco Villanueva',
@@ -410,7 +229,7 @@ export const SEED_PAYMENTS: PaymentRecord[] = [
     inquiryId: 'inq-hist-02',
     lotId: 'lot-memory-lawns-1-l0001-o',
     lotCode: 'L0001-O',
-    amount: 95000,
+    amount: 120000,
     method: 'Check',
     receiptNumber: 'MHZ-2026-0002',
     recordedBy: 'Marco Villanueva',

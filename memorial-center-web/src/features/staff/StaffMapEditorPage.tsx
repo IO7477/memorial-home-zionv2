@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { animate } from 'animejs'
-import { ArrowLeft, Eye } from 'lucide-react'
+import { Eye } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { StaffToastBanner } from '../../components/StaffToastBanner'
@@ -11,14 +11,18 @@ import { prefersReducedMotion } from '../../utils/motion'
 import { useAuth } from '../auth/authContext'
 import { BlueprintMap } from '../map/BlueprintMap'
 import { ParkOverviewMap } from '../map/ParkOverviewMap'
+import { SectionalHeaderBar } from '../map/SectionalHeaderBar'
 import { StaffLotEditForm } from './StaffLotEditForm'
 import { CAN_EDIT_MAP_LOTS, hasStaffAccess } from './staffPermissions'
+
+const EMPTY_LOTS: Lot[] = []
 
 export function StaffMapEditorPage() {
   const { user } = useAuth()
   const [searchParams, setSearchParams] = useSearchParams()
   const sectionParam = searchParams.get('section')
   const highlightedLotId = searchParams.get('lot')
+  const isBlockPickerOpen = searchParams.get('picker') === '1'
 
   const [savedNotice, setSavedNotice] = useState<string | null>(null)
   const level2Ref = useRef<HTMLDivElement | null>(null)
@@ -44,9 +48,21 @@ export function StaffMapEditorPage() {
     return null
   }, [sectionParam, highlightedLotId, allLotsQuery.data])
 
+  const sectionLotsQuery = useQuery({
+    queryKey: ['lots', activeSectionId],
+    queryFn: () => lotService.getBySection(activeSectionId!),
+    enabled: Boolean(activeSectionId),
+  })
+
   const activeSection = useMemo(
     () => (sectionsQuery.data ?? []).find((s) => s.id === activeSectionId) ?? null,
     [sectionsQuery.data, activeSectionId],
+  )
+
+  const sectionLots = sectionLotsQuery.data ?? EMPTY_LOTS
+  const availableLotsCount = useMemo(
+    () => sectionLots.filter((l) => l.status === 'Available').length,
+    [sectionLots],
   )
 
   useEffect(() => {
@@ -64,6 +80,12 @@ export function StaffMapEditorPage() {
       anim.revert()
     }
   }, [activeSectionId])
+
+  function handleCloseBlockPicker() {
+    const next = new URLSearchParams(searchParams)
+    next.delete('picker')
+    setSearchParams(next)
+  }
 
   function renderInspectorFooter(lot: Lot) {
     if (!canEdit) {
@@ -123,36 +145,30 @@ export function StaffMapEditorPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <StaffToastBanner message={savedNotice} onDismiss={() => setSavedNotice(null)} />
-
-          {activeSectionId && (
-            <button
-              type="button"
-              onClick={() => setSearchParams({})}
-              className="inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold cursor-pointer"
-              style={{
-                backgroundColor: 'var(--color-surface-card)',
-                borderColor: 'var(--color-border-subtle)',
-                color: 'var(--color-brand-primary)',
-              }}
-            >
-              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Back to Park Overview</span>
-            </button>
-          )}
-        </div>
+        <StaffToastBanner message={savedNotice} onDismiss={() => setSavedNotice(null)} />
       </header>
 
       {activeSectionId ? (
-        <div ref={level2Ref}>
+        <div ref={level2Ref} className="space-y-3">
+          <SectionalHeaderBar
+            section={activeSection}
+            totalLots={sectionLots.length}
+            availableLots={availableLotsCount}
+            onBackToOverview={() => setSearchParams({})}
+          />
+
           <BlueprintMap
             key={activeSectionId}
             mode="staff"
             sectionId={activeSectionId}
+            section={activeSection}
+            allSections={sectionsQuery.data}
             sectionTitle={activeSection?.name}
             blueprintImageUrl={activeSection?.blueprintImageUrl}
             highlightedLotId={highlightedLotId}
+            isBlockPickerOpen={isBlockPickerOpen}
+            onNavigateSection={(targetId) => setSearchParams({ section: targetId })}
+            onCloseBlockPicker={handleCloseBlockPicker}
             renderInspectorFooter={renderInspectorFooter}
           />
         </div>

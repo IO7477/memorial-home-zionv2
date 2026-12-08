@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { RotateCcw, UserCog } from 'lucide-react'
+import { Crosshair, RotateCcw, UserCog } from 'lucide-react'
+import { useLocation, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../features/auth/authContext'
 import { resetDemoData } from '../services/storage'
 import { USER_ROLES, type UserRole } from '../types/schemas'
@@ -7,6 +8,12 @@ import { USER_ROLES, type UserRole } from '../types/schemas'
 export function DemoUtilityBar() {
   const { user, isSwitching, switchRole } = useAuth()
   const queryClient = useQueryClient()
+  const { pathname } = useLocation()
+  const [searchParams, setSearchParams] = useSearchParams()
+
+  const isOnSectionMap =
+    (pathname === '/map' || pathname === '/staff/map') && Boolean(searchParams.get('section'))
+  const isPickerOpen = isOnSectionMap && searchParams.get('picker') === '1'
 
   const resetMutation = useMutation({
     mutationFn: () => resetDemoData(),
@@ -17,6 +24,17 @@ export function DemoUtilityBar() {
 
   async function handleRoleChange(nextRole: UserRole) {
     await switchRole(nextRole)
+  }
+
+  function handleTogglePicker() {
+    if (!isOnSectionMap) return
+    const next = new URLSearchParams(searchParams)
+    if (next.get('picker') === '1') {
+      next.delete('picker')
+    } else {
+      next.set('picker', '1')
+    }
+    setSearchParams(next)
   }
 
   return (
@@ -68,6 +86,35 @@ export function DemoUtilityBar() {
           </option>
         ))}
       </select>
+
+      <button
+        type="button"
+        disabled={!isOnSectionMap}
+        onClick={handleTogglePicker}
+        title={
+          isOnSectionMap
+            ? 'Toggle Dev 4-Corner Block Coordinate Picker'
+            : 'Open a Level 2 section map to use Block Picker'
+        }
+        aria-pressed={isPickerOpen}
+        className="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+        style={{
+          backgroundColor: isPickerOpen
+            ? 'var(--color-brand-accent-soft)'
+            : 'var(--color-surface-canvas)',
+          borderColor: isPickerOpen
+            ? 'var(--color-brand-accent)'
+            : 'var(--color-border-subtle)',
+          color: 'var(--color-ink-primary)',
+        }}
+      >
+        <Crosshair
+          className="h-3.5 w-3.5"
+          style={{ color: isPickerOpen ? 'var(--color-brand-primary)' : 'var(--color-ink-secondary)' }}
+          aria-hidden="true"
+        />
+        <span>Block Picker</span>
+      </button>
 
       <button
         type="button"

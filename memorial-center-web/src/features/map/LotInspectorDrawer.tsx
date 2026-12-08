@@ -1,5 +1,5 @@
 import { animate, stagger } from 'animejs'
-import { MapPin, Ruler, Tag, X } from 'lucide-react'
+import { MapPin, Ruler, Sparkles, Tag, Trees, X } from 'lucide-react'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { StatusBadge } from '../../components/StatusBadge'
@@ -106,7 +106,7 @@ export function LotInspectorDrawer({
           >
             Lot Plot Details
           </span>
-          <div className="mt-1 flex flex-wrap items-center gap-2.5">
+          <div className="mt-1 flex flex-wrap items-center gap-2">
             <h2
               className="text-xl font-semibold tracking-tight"
               style={{
@@ -117,6 +117,48 @@ export function LotInspectorDrawer({
               {lot.code}
             </h2>
             <StatusBadge status={lot.status} customerMode={mode === 'customer'} />
+          </div>
+
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            <span
+              className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium"
+              style={{
+                backgroundColor:
+                  lot.tier === 'Special Premium'
+                    ? 'var(--color-brand-accent-soft)'
+                    : lot.tier === 'Premium'
+                      ? 'var(--color-surface-subtle)'
+                      : 'var(--color-surface-canvas)',
+                borderColor:
+                  lot.tier === 'Special Premium'
+                    ? 'var(--color-brand-accent)'
+                    : 'var(--color-border-subtle)',
+                color: 'var(--color-ink-primary)',
+              }}
+            >
+              {lot.tier === 'Special Premium' && (
+                <Sparkles
+                  className="h-3 w-3 shrink-0"
+                  style={{ color: 'var(--color-brand-accent)' }}
+                  aria-hidden="true"
+                />
+              )}
+              <span>{lot.tier}</span>
+            </span>
+
+            {lot.hasTree && (
+              <span
+                className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium"
+                style={{
+                  backgroundColor: '#E8F4EE',
+                  borderColor: '#B8DEC9',
+                  color: 'var(--color-status-available)',
+                }}
+              >
+                <Trees className="h-3 w-3 shrink-0" aria-hidden="true" />
+                <span>Includes Tree</span>
+              </span>
+            )}
           </div>
         </div>
 

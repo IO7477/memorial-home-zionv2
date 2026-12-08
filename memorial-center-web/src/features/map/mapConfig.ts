@@ -1,5 +1,5 @@
 import type L from 'leaflet'
-import type { Lot, LotStatus, LotType } from '../../types/schemas'
+import type { Lot, LotStatus, LotTier, LotType } from '../../types/schemas'
 
 export type MapMode = 'customer' | 'staff'
 
@@ -10,6 +10,8 @@ export interface MapFilters {
   type: 'All' | LotType
   status: string
   priceRange: PriceRangeFilter
+  tier: 'All' | LotTier
+  withTreesOnly: boolean
 }
 
 export const DEFAULT_MAP_FILTERS: MapFilters = {
@@ -17,6 +19,8 @@ export const DEFAULT_MAP_FILTERS: MapFilters = {
   type: 'All',
   status: 'All',
   priceRange: 'all',
+  tier: 'All',
+  withTreesOnly: false,
 }
 
 export const MAP_BOUNDS: [[number, number], [number, number]] = [
@@ -175,6 +179,12 @@ export function filterLots(lots: Lot[], filters: MapFilters, mode: MapMode): Set
       }
     }
     if (!matchesPriceRange(lot.price, filters.priceRange)) {
+      continue
+    }
+    if (filters.tier !== 'All' && lot.tier !== filters.tier) {
+      continue
+    }
+    if (filters.withTreesOnly && !lot.hasTree) {
       continue
     }
     matched.add(lot.id)

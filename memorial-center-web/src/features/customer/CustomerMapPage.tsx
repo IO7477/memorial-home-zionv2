@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { animate } from 'animejs'
-import { ArrowLeft, Calendar, CheckCircle2, Flower2, Info } from 'lucide-react'
+import { Calendar, CheckCircle2, Flower2, Info } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { deceasedService } from '../../services/deceasedService'
@@ -10,12 +10,16 @@ import type { DeceasedRecord, Inquiry, Lot } from '../../types/schemas'
 import { prefersReducedMotion } from '../../utils/motion'
 import { BlueprintMap } from '../map/BlueprintMap'
 import { ParkOverviewMap } from '../map/ParkOverviewMap'
+import { SectionalHeaderBar } from '../map/SectionalHeaderBar'
 import { InquiryHoldForm } from './InquiryHoldForm'
+
+const EMPTY_LOTS: Lot[] = []
 
 export function CustomerMapPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const sectionParam = searchParams.get('section')
   const highlightedLotId = searchParams.get('lot')
+  const isBlockPickerOpen = searchParams.get('picker') === '1'
 
   const [submittedByLot, setSubmittedByLot] = useState<Record<string, Inquiry>>({})
   const level2Ref = useRef<HTMLDivElement | null>(null)
@@ -31,11 +35,6 @@ export function CustomerMapPage() {
     enabled: Boolean(highlightedLotId) && !sectionParam,
   })
 
-  const { data: deceasedRecords = [] } = useQuery({
-    queryKey: ['deceased'],
-    queryFn: () => deceasedService.getAll(),
-  })
-
   const activeSectionId = useMemo(() => {
     if (sectionParam) return sectionParam
     if (highlightedLotId && allLotsQuery.data) {
@@ -44,9 +43,26 @@ export function CustomerMapPage() {
     return null
   }, [sectionParam, highlightedLotId, allLotsQuery.data])
 
+  const sectionLotsQuery = useQuery({
+    queryKey: ['lots', activeSectionId],
+    queryFn: () => lotService.getBySection(activeSectionId!),
+    enabled: Boolean(activeSectionId),
+  })
+
+  const { data: deceasedRecords = [] } = useQuery({
+    queryKey: ['deceased'],
+    queryFn: () => deceasedService.getAll(),
+  })
+
   const activeSection = useMemo(
     () => (sectionsQuery.data ?? []).find((s) => s.id === activeSectionId) ?? null,
     [sectionsQuery.data, activeSectionId],
+  )
+
+  const sectionLots = sectionLotsQuery.data ?? EMPTY_LOTS
+  const availableLotsCount = useMemo(
+    () => sectionLots.filter((l) => l.status === 'Available').length,
+    [sectionLots],
   )
 
   useEffect(() => {
@@ -72,6 +88,12 @@ export function CustomerMapPage() {
     }
     return map
   }, [deceasedRecords])
+
+  function handleCloseBlockPicker() {
+    const next = new URLSearchParams(searchParams)
+    next.delete('picker')
+    setSearchParams(next)
+  }
 
   function renderInspectorFooter(lot: Lot) {
     const submitted = submittedByLot[lot.id]
@@ -197,71 +219,50 @@ export function CustomerMapPage() {
 
   return (
     <div className="space-y-4">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <span
-            className="text-xs font-medium uppercase tracking-[0.14em]"
-            style={{ color: 'var(--color-brand-primary)' }}
-          >
-            Customer Portal
-          </span>
-          <h1
-            className="mt-1 text-2xl sm:text-3xl font-medium"
-            style={{
-              fontFamily: 'var(--font-display)',
-              color: 'var(--color-ink-primary)',
-            }}
-          >
-            {activeSection ? activeSection.name : 'Mt. Zion Memorial Park — Rosales'}
-          </h1>
-          <p className="mt-1 text-sm" style={{ color: 'var(--color-ink-secondary)' }}>
-            {activeSection
-              ? `${activeSection.category} · ${activeSection.pageRef} — Select any plot to inspect availability, pricing, or submit an inquiry.`
-              : 'Explore the park overview and select a digitized section to inspect individual plots.'}
-          </p>
-        </div>
-
-        {activeSectionId && (
-          <div className="flex items-center gap-2">
-            {activeSection && (
-              <span
-                className="rounded-full border px-3 py-1 text-xs font-semibold"
-                style={{
-                  fontFamily: 'var(--font-mono)',
-                  backgroundColor: 'var(--color-brand-accent-soft)',
-                  borderColor: 'var(--color-brand-accent)',
-                  color: 'var(--color-ink-primary)',
-                }}
-              >
-                {activeSection.pageRef}
-              </span>
-            )}
-            <button
-              type="button"
-              onClick={() => setSearchParams({})}
-              className="inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer"
-              style={{
-                backgroundColor: 'var(--color-surface-card)',
-                borderColor: 'var(--color-border-subtle)',
-                color: 'var(--color-brand-primary)',
-              }}
-            >
-              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Back to Park Overview</span>
-            </button>
-          </div>
-        )}
+      <header className="space-y-1">
+        <span
+          className="text-xs font-medium uppercase tracking-[0.14em]"
+          style={{ color: 'var(--color-brand-primary)' }}
+        >
+          Customer Portal
+        </span>
+        <h1
+          className="text-2xl sm:text-3xl font-medium"
+          style={{
+            fontFamily: 'var(--font-display)',
+            color: 'var(--color-ink-primary)',
+          }}
+        >
+          {activeSection ? activeSection.name : 'Mt. Zion Memorial Park — Rosales'}
+        </h1>
+        <p className="text-sm" style={{ color: 'var(--color-ink-secondary)' }}>
+          {activeSection
+            ? `${activeSection.category} · ${activeSection.pageRef} — Select any plot to inspect availability, pricing, or submit an inquiry.`
+            : 'Explore the park overview and select a digitized section to inspect individual plots.'}
+        </p>
       </header>
 
       {activeSectionId ? (
-        <div ref={level2Ref}>
+        <div ref={level2Ref} className="space-y-3">
+          <SectionalHeaderBar
+            section={activeSection}
+            totalLots={sectionLots.length}
+            availableLots={availableLotsCount}
+            onBackToOverview={() => setSearchParams({})}
+          />
+
           <BlueprintMap
             key={activeSectionId}
             mode="customer"
             sectionId={activeSectionId}
+            section={activeSection}
+            allSections={sectionsQuery.data}
             sectionTitle={activeSection?.name}
             blueprintImageUrl={activeSection?.blueprintImageUrl}
             highlightedLotId={highlightedLotId}
+            isBlockPickerOpen={isBlockPickerOpen}
+            onNavigateSection={(targetId) => setSearchParams({ section: targetId })}
+            onCloseBlockPicker={handleCloseBlockPicker}
             renderInspectorFooter={renderInspectorFooter}
           />
         </div>
