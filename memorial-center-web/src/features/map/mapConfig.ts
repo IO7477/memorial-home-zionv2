@@ -204,7 +204,7 @@ export function getLotPolygonStyle(
   state: { isDimmed: boolean; isSelected: boolean; isHighlighted: boolean },
 ): L.PathOptions {
   const base =
-    mode === 'customer' && lot.status !== 'Available'
+    mode === 'customer' && lot.status !== 'Available' && lot.status !== 'Reserved'
       ? CUSTOMER_UNAVAILABLE_STYLE
       : STAFF_POLYGON_STYLES[lot.status]
 
@@ -248,6 +248,7 @@ export interface LegendItemConfig {
 
 export const CUSTOMER_LEGEND_ITEMS: LegendItemConfig[] = [
   { label: 'Available', color: '#2E7D5B' },
+  { label: 'Reserved', color: '#C9821E', dashArray: '5,4' },
   { label: 'Unavailable', color: '#64748B', dashArray: '4,4' },
 ]
 

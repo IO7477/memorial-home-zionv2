@@ -2,91 +2,78 @@ import { Route, Routes } from 'react-router-dom'
 import { AppShellCustomer } from './components/AppShellCustomer'
 import { AppShellStaff } from './components/AppShellStaff'
 import { DemoUtilityBar } from './components/DemoUtilityBar'
-import { RouteStub } from './components/RouteStub'
+import { StaffRouteGuard } from './components/StaffRouteGuard'
 import { CustomerMapPage } from './features/customer/CustomerMapPage'
-import { StaffLoginStub } from './features/staff/StaffLoginStub'
-import { StaffMapPage } from './features/staff/StaffMapPage'
+import { DeceasedLocatorPage } from './features/customer/DeceasedLocatorPage'
+import { LandingPage } from './features/customer/LandingPage'
+import { DeceasedRegistryPage } from './features/staff/DeceasedRegistryPage'
+import { InquiryQueuePage } from './features/staff/InquiryQueuePage'
+import { LotRegistryPage } from './features/staff/LotRegistryPage'
+import { PaymentsPage } from './features/staff/PaymentsPage'
+import { StaffDashboardPage } from './features/staff/StaffDashboardPage'
+import { StaffLoginPage } from './features/staff/StaffLoginPage'
+import { StaffMapEditorPage } from './features/staff/StaffMapEditorPage'
+import { STAFF_ROUTE_PERMISSIONS } from './features/staff/staffPermissions'
 
 function App() {
   return (
     <>
       <Routes>
         <Route element={<AppShellCustomer />}>
-          <Route
-            path="/"
-            element={
-              <RouteStub
-                title="Welcome to Memorial Home Zion"
-                portal="Customer Portal"
-                description="Serene botanical grounds, memorial packages, and guided assistance. Full landing content will be built in a later phase."
-              />
-            }
-          />
-          <Route
-            path="/locator"
-            element={
-              <RouteStub
-                title="Deceased & Memorial Locator"
-                portal="Customer Portal"
-                description="Search loved ones by name and locate their resting plot on the memorial map."
-              />
-            }
-          />
+          <Route path="/" element={<LandingPage />} />
+          <Route path="/locator" element={<DeceasedLocatorPage />} />
           <Route path="/map" element={<CustomerMapPage />} />
         </Route>
 
-        <Route path="/staff/login" element={<StaffLoginStub />} />
+        <Route path="/staff/login" element={<StaffLoginPage />} />
 
         <Route path="/staff" element={<AppShellStaff />}>
           <Route
             index
             element={
-              <RouteStub
-                title="Staff Operations Dashboard"
-                portal="Staff Portal"
-                description="Overview of lot inventory, pending inquiries, and recent payment activity."
-              />
+              <StaffRouteGuard allowedRoles={STAFF_ROUTE_PERMISSIONS.dashboard}>
+                <StaffDashboardPage />
+              </StaffRouteGuard>
             }
           />
-          <Route path="map" element={<StaffMapPage />} />
+          <Route
+            path="map"
+            element={
+              <StaffRouteGuard allowedRoles={STAFF_ROUTE_PERMISSIONS.map}>
+                <StaffMapEditorPage />
+              </StaffRouteGuard>
+            }
+          />
           <Route
             path="inquiries"
             element={
-              <RouteStub
-                title="Inquiry & Hold Queue"
-                portal="Staff Portal"
-                description="Review customer inquiries, approve lot holds, or release expired reservations."
-              />
+              <StaffRouteGuard allowedRoles={STAFF_ROUTE_PERMISSIONS.inquiries}>
+                <InquiryQueuePage />
+              </StaffRouteGuard>
             }
           />
           <Route
             path="payments"
             element={
-              <RouteStub
-                title="Payments & Receipts"
-                portal="Staff Portal"
-                description="Record lot payments, issue receipt numbers, and finalize sold lots."
-              />
+              <StaffRouteGuard allowedRoles={STAFF_ROUTE_PERMISSIONS.payments}>
+                <PaymentsPage />
+              </StaffRouteGuard>
             }
           />
           <Route
             path="lots"
             element={
-              <RouteStub
-                title="Lot Registry"
-                portal="Staff Portal"
-                description="Manage lot classifications, dimensions, pricing, and maintenance notes."
-              />
+              <StaffRouteGuard allowedRoles={STAFF_ROUTE_PERMISSIONS.lots}>
+                <LotRegistryPage />
+              </StaffRouteGuard>
             }
           />
           <Route
             path="deceased"
             element={
-              <RouteStub
-                title="Deceased Registry"
-                portal="Staff Portal"
-                description="Maintain interment records linked to occupied memorial lots."
-              />
+              <StaffRouteGuard allowedRoles={STAFF_ROUTE_PERMISSIONS.deceased}>
+                <DeceasedRegistryPage />
+              </StaffRouteGuard>
             }
           />
         </Route>

@@ -129,6 +129,54 @@ export const ServicePackageSchema = z.object({
 })
 export type ServicePackage = z.infer<typeof ServicePackageSchema>
 
+export const CreateInquirySchema = z.object({
+  customerName: z.string().trim().min(2, 'Please enter your full name.'),
+  customerEmail: z.email('Please enter a valid email address.'),
+  customerPhone: z.string().trim().min(7, 'Please enter a valid phone number.'),
+  type: InquiryTypeSchema,
+  notes: z.string().max(500, 'Notes must be 500 characters or fewer.').optional(),
+})
+export const CustomerInquiryFormSchema = CreateInquirySchema
+export type CustomerInquiryFormValues = z.infer<typeof CustomerInquiryFormSchema>
+
+export const StaffLotEditSchema = z.object({
+  status: LotStatusSchema,
+  price: z
+    .number({ error: 'Please enter a valid price.' })
+    .positive('Price must be greater than zero.'),
+  notes: z.string().max(500, 'Notes must be 500 characters or fewer.').optional(),
+})
+export type StaffLotEditValues = z.infer<typeof StaffLotEditSchema>
+
+export const RecordPaymentFormSchema = z.object({
+  amount: z
+    .number({ error: 'Please enter a valid payment amount.' })
+    .positive('Amount must be greater than zero.'),
+  method: PaymentMethodSchema,
+  receiptNumber: z.string().trim().min(3, 'Receipt number is required.'),
+})
+export type RecordPaymentFormValues = z.infer<typeof RecordPaymentFormSchema>
+
+export const LotRegistryEditSchema = z.object({
+  status: LotStatusSchema,
+  type: LotTypeSchema,
+  price: z
+    .number({ error: 'Please enter a valid price.' })
+    .positive('Price must be greater than zero.'),
+  dimensions: z.string().trim().min(2, 'Dimensions are required.'),
+  notes: z.string().max(500, 'Notes must be 500 characters or fewer.').optional(),
+})
+export type LotRegistryEditValues = z.infer<typeof LotRegistryEditSchema>
+
+export const DeceasedFormSchema = z.object({
+  fullName: z.string().trim().min(2, 'Full name is required.'),
+  birthDate: z.string().min(1, 'Birth date is required.'),
+  deathDate: z.string().min(1, 'Death date is required.'),
+  intermentDate: z.string().min(1, 'Interment date is required.'),
+  lotId: z.string().min(1, 'Please select a lot.'),
+})
+export type DeceasedFormValues = z.infer<typeof DeceasedFormSchema>
+
 export type LotPatch = Partial<Omit<Lot, 'id'>>
 export type CreateDeceasedInput = Omit<DeceasedRecord, 'id'>
 export type DeceasedPatch = Partial<Omit<DeceasedRecord, 'id'>>

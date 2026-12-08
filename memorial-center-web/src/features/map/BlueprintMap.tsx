@@ -148,7 +148,9 @@ export function BlueprintMap({
       )
 
       const tooltipStatus =
-        mode === 'customer' && lot.status !== 'Available' ? 'Unavailable' : lot.status
+        mode === 'customer' && lot.status !== 'Available' && lot.status !== 'Reserved'
+          ? 'Unavailable'
+          : lot.status
       polygon.bindTooltip(
         `<span style="font-family:var(--font-mono);font-weight:600;">${lot.code}</span> · ${tooltipStatus}`,
         { direction: 'top', sticky: true },

@@ -70,7 +70,7 @@ const CUSTOMER_UNAVAILABLE_CONFIG: BadgeVisualConfig = {
 
 export function StatusBadge({ status, customerMode = false, size = 'md' }: StatusBadgeProps) {
   const config =
-    customerMode && status !== 'Available'
+    customerMode && status !== 'Available' && status !== 'Reserved'
       ? CUSTOMER_UNAVAILABLE_CONFIG
       : STAFF_STATUS_CONFIG[status]
 

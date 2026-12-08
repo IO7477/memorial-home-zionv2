@@ -10,14 +10,18 @@ import {
 } from 'lucide-react'
 import { Link, Navigate, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '../features/auth/authContext'
-import type { UserRole } from '../types/schemas'
+import {
+  hasStaffAccess,
+  STAFF_ROUTE_PERMISSIONS,
+  type StaffRole,
+} from '../features/staff/staffPermissions'
 
 interface StaffNavItem {
   to: string
   label: string
   icon: typeof LayoutDashboard
   end?: boolean
-  roles: UserRole[]
+  roles: StaffRole[]
 }
 
 const STAFF_NAV_ITEMS: StaffNavItem[] = [
@@ -26,37 +30,37 @@ const STAFF_NAV_ITEMS: StaffNavItem[] = [
     label: 'Dashboard',
     icon: LayoutDashboard,
     end: true,
-    roles: ['Admin', 'Manager', 'Sales Agent', 'Cashier'],
+    roles: STAFF_ROUTE_PERMISSIONS.dashboard,
   },
   {
     to: '/staff/map',
     label: 'Map Editor',
     icon: MapPin,
-    roles: ['Admin', 'Manager', 'Sales Agent'],
+    roles: STAFF_ROUTE_PERMISSIONS.map,
   },
   {
     to: '/staff/inquiries',
     label: 'Inquiry Queue',
     icon: MessageSquare,
-    roles: ['Admin', 'Manager', 'Sales Agent'],
+    roles: STAFF_ROUTE_PERMISSIONS.inquiries,
   },
   {
     to: '/staff/payments',
     label: 'Payments',
     icon: CreditCard,
-    roles: ['Admin', 'Manager', 'Cashier'],
+    roles: STAFF_ROUTE_PERMISSIONS.payments,
   },
   {
     to: '/staff/lots',
     label: 'Lot Registry',
     icon: Trees,
-    roles: ['Admin', 'Manager', 'Sales Agent'],
+    roles: STAFF_ROUTE_PERMISSIONS.lots,
   },
   {
     to: '/staff/deceased',
     label: 'Deceased Registry',
     icon: FileText,
-    roles: ['Admin', 'Manager'],
+    roles: STAFF_ROUTE_PERMISSIONS.deceased,
   },
 ]
 
@@ -82,7 +86,9 @@ export function AppShellStaff() {
     return <Navigate to="/staff/login" replace />
   }
 
-  const visibleNavItems = STAFF_NAV_ITEMS.filter((item) => item.roles.includes(user.role))
+  const visibleNavItems = STAFF_NAV_ITEMS.filter((item) =>
+    hasStaffAccess(user.role, item.roles),
+  )
 
   async function handleLogout() {
     await logout()
