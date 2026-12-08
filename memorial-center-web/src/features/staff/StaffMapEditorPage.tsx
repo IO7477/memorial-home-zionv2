@@ -150,6 +150,8 @@ export function StaffMapEditorPage() {
             key={activeSectionId}
             mode="staff"
             sectionId={activeSectionId}
+            sectionTitle={activeSection?.name}
+            blueprintImageUrl={activeSection?.blueprintImageUrl}
             highlightedLotId={highlightedLotId}
             renderInspectorFooter={renderInspectorFooter}
           />

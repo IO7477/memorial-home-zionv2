@@ -75,6 +75,36 @@ export const FALLBACK_BLUEPRINT_SVG_DATA_URI = `data:image/svg+xml;charset=utf-8
   FALLBACK_BLUEPRINT_SVG,
 )}`
 
+function escapeXml(value: string): string {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+}
+
+/**
+ * Generates a clean, uncluttered architectural grid canvas for Level 2 section views
+ * when a section blueprint PNG is not yet available.
+ */
+export function createSectionFallbackBlueprintUri(sectionTitle?: string): string {
+  const safeTitle = escapeXml(sectionTitle?.trim() || 'Section Lot Blueprint')
+  const svg = `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 800" width="1000" height="800">
+  <defs>
+    <pattern id="mhz-grid" width="50" height="50" patternUnits="userSpaceOnUse">
+      <path d="M 50 0 L 0 0 0 50" fill="none" stroke="#E6EEEA" stroke-width="1"/>
+    </pattern>
+  </defs>
+  <rect width="1000" height="800" fill="#F6F9F7"/>
+  <rect x="24" y="24" width="952" height="752" rx="14" fill="url(#mhz-grid)" stroke="#C5D4CC" stroke-width="2"/>
+  <rect x="34" y="34" width="932" height="732" rx="10" fill="none" stroke="#DCE5E0" stroke-width="1"/>
+  <text x="500" y="758" font-family="Newsreader, Georgia, serif" font-size="16" font-weight="500" letter-spacing="1.2" fill="#2E5E4E" opacity="0.38" text-anchor="middle">${safeTitle}</text>
+</svg>
+`.trim()
+
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
+}
+
 export interface MapMarkerConfig {
   id: string
   label: string

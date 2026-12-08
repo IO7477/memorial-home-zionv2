@@ -259,6 +259,8 @@ export function CustomerMapPage() {
             key={activeSectionId}
             mode="customer"
             sectionId={activeSectionId}
+            sectionTitle={activeSection?.name}
+            blueprintImageUrl={activeSection?.blueprintImageUrl}
             highlightedLotId={highlightedLotId}
             renderInspectorFooter={renderInspectorFooter}
           />

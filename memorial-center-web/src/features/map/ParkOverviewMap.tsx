@@ -18,6 +18,21 @@ interface ParkOverviewMapProps {
 const EMPTY_SECTIONS: ParkSection[] = []
 const EMPTY_LOTS: Lot[] = []
 
+const SHORT_SECTION_LABELS: Record<string, string> = {
+  'memory-lawns-1': 'Memory Lawns 1',
+  'memory-lawns-2': 'Memory Lawns 2',
+  'memory-lawns-4': 'Memory Lawns 4',
+  'memory-lawns-5': 'Memory Lawns 5',
+  'estate-of-peace-1': 'Estate of Peace 1',
+  'eternal-lawns-2-west': 'Eternal 2W',
+  'eternal-lawns-2-east': 'Eternal 2E',
+  'eternal-lawns-3': 'Eternal 3',
+  'eternal-lawns-4': 'Eternal 4',
+  'plaza-of-dignity-1': 'Plaza of Dignity',
+  'gentle-acres-lawns-1': 'Gentle Acres',
+  'plaza-of-hope-1': 'Plaza of Hope',
+}
+
 const PARK_OVERVIEW_SVG = `
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 800" width="1000" height="800">
   <rect width="1000" height="800" fill="#F4F7F5"/>
@@ -26,14 +41,14 @@ const PARK_OVERVIEW_SVG = `
   <rect x="14" y="14" width="972" height="772" rx="18" fill="none" stroke="#DCE5E0" stroke-width="1.5"/>
 
   <!-- Park Grounds Perimeter -->
-  <polygon points="132,262 608,78 742,344 726,496 436,696 212,505" fill="#EAF1EC" stroke="#C5D4CC" stroke-width="2"/>
+  <polygon points="132,262 614,76 756,344 736,500 436,696 208,505" fill="#EAF1EC" stroke="#C5D4CC" stroke-width="2"/>
 
   <!-- Eastern Future Lawn Quadrants (Visual Context) -->
-  <polygon points="518,160 598,128 654,282 562,318" fill="#E1EBE5" stroke="#CBD8D1" stroke-width="1.2"/>
-  <polygon points="570,342 666,306 716,412 702,478 622,508" fill="#E1EBE5" stroke="#CBD8D1" stroke-width="1.2"/>
+  <polygon points="528,150 610,118 672,276 574,312" fill="#E1EBE5" stroke="#CBD8D1" stroke-width="1.2"/>
+  <polygon points="582,340 682,304 732,414 714,484 636,514" fill="#E1EBE5" stroke="#CBD8D1" stroke-width="1.2"/>
 
   <!-- Reserve Area Parcel (East) -->
-  <polygon points="766,366 936,366 936,512 758,512" fill="#DCE6E0" stroke="#9AA8A1" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <polygon points="776,366 942,366 942,512 768,512" fill="#DCE6E0" stroke="#9AA8A1" stroke-width="1.5" stroke-dasharray="6 4"/>
 
   <!-- Road Network -->
   <!-- MacArthur Highway (West) -->
@@ -41,54 +56,54 @@ const PARK_OVERVIEW_SVG = `
   <path d="M 14 175 L 188 688" fill="none" stroke="#E2E8F0" stroke-width="1.5" stroke-dasharray="10 10"/>
 
   <!-- Entrance Pad (Main Gate / Admin / Chapel Strip) -->
-  <polygon points="84,284 134,264 214,504 166,524" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+  <polygon points="78,284 132,262 212,504 156,526" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
 
   <!-- Perimeter & Internal Park Roads -->
   <g fill="none" stroke="#7A858C" stroke-linecap="round" stroke-linejoin="round">
-    <!-- Top & East Perimeter -->
-    <path d="M 134 264 L 606 82 L 738 344" stroke-width="16"/>
+    <!-- Top & East Perimeter (Chrysanthemum Lane) -->
+    <path d="M 134 264 L 614 76 L 752 344" stroke-width="16"/>
     <!-- Tulip Drive (South & Southeast Curve) -->
-    <path d="M 434 692 L 714 504 Q 752 440 738 344" stroke-width="18"/>
+    <path d="M 434 692 L 724 504 Q 764 440 752 344" stroke-width="18"/>
     <!-- Carnation Avenue -->
-    <path d="M 136 338 L 352 376" stroke-width="18"/>
+    <path d="M 136 336 L 336 376" stroke-width="18"/>
     <!-- Hydrangea Road -->
-    <path d="M 392 318 L 344 180" stroke-width="14"/>
+    <path d="M 392 288 L 342 168" stroke-width="14"/>
     <!-- Gardenia Drive -->
-    <path d="M 438 452 L 494 644" stroke-width="14"/>
+    <path d="M 464 486 L 506 644" stroke-width="14"/>
     <!-- Calla Lily Road -->
-    <path d="M 480 362 L 686 286" stroke-width="16"/>
+    <path d="M 532 356 L 710 290" stroke-width="16"/>
     <!-- Rose Lane -->
-    <path d="M 502 124 L 618 524" stroke-width="14"/>
-    <!-- Orchids Road Roundabout -->
-    <circle cx="415" cy="385" r="68" stroke-width="20"/>
+    <path d="M 514 116 L 634 524" stroke-width="14"/>
+    <!-- Enlarged Orchids Road Roundabout -->
+    <circle cx="435" cy="385" r="98" stroke-width="20"/>
   </g>
 
-  <!-- Roundabout Interior Walkways -->
-  <circle cx="415" cy="385" r="56" fill="#E6EFEA" stroke="#C5A059" stroke-width="1.5"/>
-  <line x1="359" y1="385" x2="471" y2="385" stroke="#FFFFFF" stroke-width="3"/>
-  <line x1="415" y1="329" x2="415" y2="441" stroke="#FFFFFF" stroke-width="3"/>
+  <!-- Roundabout Interior & Cross Walkways -->
+  <circle cx="435" cy="385" r="87" fill="#E6EFEA" stroke="#C5A059" stroke-width="1.5"/>
+  <line x1="348" y1="385" x2="522" y2="385" stroke="#FFFFFF" stroke-width="3.5"/>
+  <line x1="435" y1="298" x2="435" y2="472" stroke="#FFFFFF" stroke-width="3.5"/>
 
   <!-- Architectural Road Labels -->
-  <g font-family="Inter, system-ui, sans-serif" font-size="9.5" font-weight="600" letter-spacing="1.4" fill="#FFFFFF" text-anchor="middle">
-    <text transform="translate(88, 435) rotate(71)">MACARTHUR HIGHWAY</text>
-    <text transform="translate(245, 355) rotate(10)" fill="#F8FAFC">CARNATION AVENUE</text>
-    <text transform="translate(366, 245) rotate(70)" fill="#F8FAFC">HYDRANGEA RD</text>
-    <text transform="translate(466, 548) rotate(72)" fill="#F8FAFC">GARDENIA DR</text>
-    <text transform="translate(585, 323) rotate(-20)" fill="#F8FAFC">CALLA LILY ROAD</text>
-    <text transform="translate(560, 320) rotate(73)" fill="#F8FAFC">ROSE LANE</text>
-    <text transform="translate(674, 215) rotate(63)" fill="#F8FAFC">CHRYSANTHEMUM LN</text>
-    <text transform="translate(580, 594) rotate(-34)" fill="#F8FAFC">TULIP DRIVE</text>
+  <g font-family="Inter, system-ui, sans-serif" font-size="9" font-weight="600" letter-spacing="1.2" fill="#FFFFFF" text-anchor="middle">
+    <text transform="translate(82, 435) rotate(71)">MACARTHUR HIGHWAY</text>
+    <text transform="translate(238, 355) rotate(11)" fill="#F8FAFC">CARNATION AVENUE</text>
+    <text transform="translate(366, 228) rotate(70)" fill="#F8FAFC">HYDRANGEA RD</text>
+    <text transform="translate(486, 566) rotate(73)" fill="#F8FAFC">GARDENIA DR</text>
+    <text transform="translate(622, 323) rotate(-20)" fill="#F8FAFC">CALLA LILY ROAD</text>
+    <text transform="translate(574, 320) rotate(73)" fill="#F8FAFC">ROSE LANE</text>
+    <text transform="translate(690, 212) rotate(63)" fill="#F8FAFC">CHRYSANTHEMUM LN</text>
+    <text transform="translate(592, 594) rotate(-33)" fill="#F8FAFC">TULIP DRIVE</text>
   </g>
 
   <!-- Roundabout Label -->
-  <text x="415" y="468" font-family="Inter, system-ui, sans-serif" font-size="8.5" font-weight="700" letter-spacing="1.2" fill="#2E5E4E" text-anchor="middle">ORCHIDS ROAD</text>
+  <text x="435" y="497" font-family="Inter, system-ui, sans-serif" font-size="8.5" font-weight="700" letter-spacing="1.2" fill="#2E5E4E" text-anchor="middle">ORCHIDS ROAD</text>
 
-  <!-- North Compass Rose (Bottom Left) -->
-  <g transform="translate(76, 650)">
+  <!-- North Compass Rose (Top-Right Corner, clear of bottom-left legend) -->
+  <g transform="translate(942, 74)">
     <circle cx="0" cy="0" r="22" fill="#FFFFFF" stroke="#D8E0DC" stroke-width="1.5"/>
     <polygon points="0,-16 5,0 0,-4 -5,0" fill="#2E5E4E"/>
     <polygon points="0,16 5,0 0,4 -5,0" fill="#C5A059"/>
-    <text x="0" y="-27" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="700" fill="#2E5E4E" text-anchor="middle">N</text>
+    <text x="0" y="-26" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="700" fill="#2E5E4E" text-anchor="middle">N</text>
   </g>
 
   <!-- Subtitle Footer -->
@@ -101,10 +116,10 @@ const PARK_OVERVIEW_SVG_URI = `data:image/svg+xml;charset=utf-8,${encodeURICompo
 )}`
 
 const LANDMARK_MARKERS: Array<{ id: string; label: string; coords: [number, number] }> = [
-  { id: 'lm-gate', label: 'Main Gate', coords: svgToLeaflet(108, 294) },
-  { id: 'lm-admin', label: 'Admin Office', coords: svgToLeaflet(138, 366) },
-  { id: 'lm-chapel', label: 'Chapel', coords: svgToLeaflet(168, 456) },
-  { id: 'lm-reserve', label: 'Reserve Area', coords: svgToLeaflet(848, 438) },
+  { id: 'lm-gate', label: 'Main Gate', coords: svgToLeaflet(92, 286) },
+  { id: 'lm-admin', label: 'Admin Office', coords: svgToLeaflet(118, 366) },
+  { id: 'lm-chapel', label: 'Chapel', coords: svgToLeaflet(150, 458) },
+  { id: 'lm-reserve', label: 'Reserve Area', coords: svgToLeaflet(856, 438) },
 ]
 
 export function ParkOverviewMap({ mode, onSelectSection }: ParkOverviewMapProps) {
@@ -189,9 +204,9 @@ export function ParkOverviewMap({ mode, onSelectSection }: ParkOverviewMapProps)
         interactive: false,
         icon: L.divIcon({
           className: 'mhz-div-icon',
-          iconSize: [110, 22],
-          iconAnchor: [55, 11],
-          html: `<div style="display:inline-flex;align-items:center;justify-content:center;width:110px;padding:2px 8px;border-radius:9999px;background:rgba(255,255,255,0.95);border:1px solid #C5A059;color:#1A1D20;font-family:var(--font-sans);font-size:10.5px;font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,0.14);white-space:nowrap;">${landmark.label}</div>`,
+          iconSize: [96, 20],
+          iconAnchor: [48, 10],
+          html: `<div style="display:inline-flex;align-items:center;justify-content:center;width:96px;padding:1.5px 6px;border-radius:9999px;background:rgba(255,255,255,0.95);border:1px solid #C5A059;color:#1A1D20;font-family:var(--font-sans);font-size:10px;font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,0.14);white-space:nowrap;">${landmark.label}</div>`,
         }),
       }).addTo(landmarksLayer)
     }
@@ -209,7 +224,7 @@ export function ParkOverviewMap({ mode, onSelectSection }: ParkOverviewMapProps)
     }
   }, [])
 
-  // Render interactive ParkSection polygons and live badges
+  // Render interactive ParkSection polygons and compact non-overlapping badges
   useEffect(() => {
     const layer = sectionsLayerRef.current
     if (!layer) return
@@ -275,6 +290,7 @@ export function ParkOverviewMap({ mode, onSelectSection }: ParkOverviewMapProps)
 
       polygon.addTo(layer)
 
+      const shortLabel = SHORT_SECTION_LABELS[section.id] ?? section.name
       const badgeText = section.isDigitized ? `${availableCount} Available` : 'Coming Soon'
       const badgeBg = section.isDigitized ? '#2E5E4E' : 'rgba(255, 255, 255, 0.92)'
       const badgeColor = section.isDigitized ? '#FFFFFF' : '#525B60'
@@ -284,11 +300,11 @@ export function ParkOverviewMap({ mode, onSelectSection }: ParkOverviewMapProps)
         interactive: false,
         icon: L.divIcon({
           className: 'mhz-div-icon',
-          iconSize: [148, 38],
-          iconAnchor: [74, 19],
-          html: `<div style="display:flex;flex-direction:column;align-items:center;gap:2px;pointer-events:none;width:148px;">
-            <span style="padding:1px 6px;border-radius:4px;background:rgba(255,255,255,0.92);color:#1A1D20;font-family:var(--font-sans);font-size:10px;font-weight:700;box-shadow:0 1px 2px rgba(0,0,0,0.12);white-space:nowrap;">${section.name}</span>
-            <span style="padding:1px 7px;border-radius:9999px;background:${badgeBg};color:${badgeColor};border:1px solid ${badgeBorder};font-family:var(--font-mono);font-size:9.5px;font-weight:600;white-space:nowrap;">${badgeText}</span>
+          iconSize: [110, 32],
+          iconAnchor: [55, 16],
+          html: `<div style="display:flex;flex-direction:column;align-items:center;gap:1.5px;pointer-events:none;width:110px;">
+            <span style="padding:1px 5px;border-radius:4px;background:rgba(255,255,255,0.92);color:#1A1D20;font-family:var(--font-sans);font-size:9.5px;font-weight:700;line-height:1.2;box-shadow:0 1px 2px rgba(0,0,0,0.12);white-space:nowrap;">${shortLabel}</span>
+            <span style="padding:0.5px 5px;border-radius:9999px;background:${badgeBg};color:${badgeColor};border:1px solid ${badgeBorder};font-family:var(--font-mono);font-size:8.5px;font-weight:600;line-height:1.25;white-space:nowrap;">${badgeText}</span>
           </div>`,
         }),
       }).addTo(layer)
@@ -311,7 +327,7 @@ export function ParkOverviewMap({ mode, onSelectSection }: ParkOverviewMapProps)
 
   return (
     <div
-      className="relative w-full h-[640px] sm:h-[680px] rounded-2xl border overflow-hidden shadow-xs"
+      className="relative isolate w-full h-[640px] sm:h-[680px] rounded-2xl border overflow-hidden shadow-xs"
       style={{
         borderColor: 'var(--color-border-subtle)',
         backgroundColor: '#F4F7F5',

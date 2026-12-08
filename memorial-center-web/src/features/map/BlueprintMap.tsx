@@ -8,14 +8,12 @@ import type { Lot } from '../../types/schemas'
 import { prefersReducedMotion } from '../../utils/motion'
 import { LotInspectorDrawer } from './LotInspectorDrawer'
 import {
-  AMENITY_MARKERS,
   BLUEPRINT_IMAGE_URL,
+  createSectionFallbackBlueprintUri,
   DEFAULT_MAP_FILTERS,
-  FALLBACK_BLUEPRINT_SVG_DATA_URI,
   filterLots,
   getLotPolygonStyle,
   MAP_BOUNDS,
-  SECTION_LABELS,
   type MapFilters,
   type MapMode,
 } from './mapConfig'
@@ -25,6 +23,8 @@ import { MapLegend } from './MapLegend'
 interface BlueprintMapProps {
   mode: MapMode
   sectionId?: string | null
+  sectionTitle?: string
+  blueprintImageUrl?: string
   highlightedLotId?: string | null
   renderInspectorFooter?: (lot: Lot) => ReactNode
 }
@@ -32,6 +32,8 @@ interface BlueprintMapProps {
 export function BlueprintMap({
   mode,
   sectionId = null,
+  sectionTitle,
+  blueprintImageUrl,
   highlightedLotId = null,
   renderInspectorFooter,
 }: BlueprintMapProps) {
@@ -83,40 +85,14 @@ export function BlueprintMap({
     })
 
     let didFallback = false
-    const overlay = L.imageOverlay(BLUEPRINT_IMAGE_URL, MAP_BOUNDS)
+    const primaryUrl = blueprintImageUrl ?? BLUEPRINT_IMAGE_URL
+    const overlay = L.imageOverlay(primaryUrl, MAP_BOUNDS)
     overlay.on('error', () => {
       if (didFallback) return
       didFallback = true
-      overlay.setUrl(FALLBACK_BLUEPRINT_SVG_DATA_URI)
+      overlay.setUrl(createSectionFallbackBlueprintUri(sectionTitle))
     })
     overlay.addTo(map)
-
-    const markersLayer = L.layerGroup().addTo(map)
-    if (!sectionId) {
-      for (const marker of SECTION_LABELS) {
-        L.marker(marker.coords, {
-          interactive: false,
-          icon: L.divIcon({
-            className: 'mhz-div-icon',
-            iconSize: [220, 28],
-            iconAnchor: [110, 14],
-            html: `<div style="display:inline-flex;align-items:center;justify-content:center;width:220px;padding:3px 10px;border-radius:9999px;background:rgba(46,94,78,0.92);color:#FFFFFF;font-family:var(--font-display);font-size:12px;font-weight:500;letter-spacing:0.02em;box-shadow:0 1px 4px rgba(0,0,0,0.16);white-space:nowrap;">${marker.label}</div>`,
-          }),
-        }).addTo(markersLayer)
-      }
-    }
-
-    for (const marker of AMENITY_MARKERS) {
-      L.marker(marker.coords, {
-        interactive: false,
-        icon: L.divIcon({
-          className: 'mhz-div-icon',
-          iconSize: [110, 24],
-          iconAnchor: [55, 12],
-          html: `<div style="display:inline-flex;align-items:center;justify-content:center;width:110px;padding:2px 8px;border-radius:9999px;background:rgba(255,255,255,0.94);border:1px solid #C5A059;color:#1A1D20;font-family:var(--font-sans);font-size:11px;font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,0.14);white-space:nowrap;">${marker.label}</div>`,
-        }),
-      }).addTo(markersLayer)
-    }
 
     const lotsLayer = L.layerGroup().addTo(map)
     const polygonsMap = polygonsByIdRef.current
@@ -131,7 +107,7 @@ export function BlueprintMap({
       mapRef.current = null
       map.remove()
     }
-  }, [sectionId])
+  }, [sectionId, sectionTitle, blueprintImageUrl])
 
   // Render/update lot polygons whenever lots, filters, selection, or mode change
   useEffect(() => {
@@ -240,13 +216,14 @@ export function BlueprintMap({
   const showEmptyFilteredBanner = !isLoading && lots.length > 0 && matchingIds.size === 0
 
   return (
-    <div
-      className="relative w-full h-[640px] sm:h-[680px] rounded-2xl border overflow-hidden shadow-xs"
-      style={{
-        borderColor: 'var(--color-border-subtle)',
-        backgroundColor: '#F3F7F4',
-      }}
-    >
+    <>
+      <div
+        className="relative isolate w-full h-[640px] sm:h-[680px] rounded-2xl border overflow-hidden shadow-xs"
+        style={{
+          borderColor: 'var(--color-border-subtle)',
+          backgroundColor: '#F6F9F7',
+        }}
+      >
       <div
         ref={containerRef}
         className="h-full w-full"
@@ -357,7 +334,9 @@ export function BlueprintMap({
         </button>
       </div>
 
-      {/* Lot Inspector Drawer */}
+      </div>
+
+      {/* Lot Inspector Drawer (rendered outside isolated map via portal) */}
       <LotInspectorDrawer
         lot={selectedLot}
         mode={mode}
@@ -366,6 +345,6 @@ export function BlueprintMap({
           selectedLot && renderInspectorFooter ? renderInspectorFooter(selectedLot) : undefined
         }
       />
-    </div>
+    </>
   )
 }

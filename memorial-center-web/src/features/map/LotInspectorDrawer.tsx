@@ -1,6 +1,7 @@
 import { animate, stagger } from 'animejs'
 import { MapPin, Ruler, Tag, X } from 'lucide-react'
 import { useEffect, useRef, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { StatusBadge } from '../../components/StatusBadge'
 import type { Lot } from '../../types/schemas'
 import { prefersReducedMotion } from '../../utils/motion'
@@ -72,16 +73,22 @@ export function LotInspectorDrawer({
     }
   }, [lot, mode])
 
-  if (!lot) {
+  if (!lot || typeof document === 'undefined') {
     return null
   }
 
-  return (
-    <aside
-      ref={panelRef}
-      role="dialog"
-      aria-label={`Lot ${lot.code} details`}
-      className="fixed z-40 flex flex-col border shadow-xl inset-x-0 bottom-0 max-h-[80vh] rounded-t-2xl md:inset-y-0 md:left-auto md:right-0 md:top-0 md:bottom-0 md:max-h-none md:w-[380px] md:rounded-none md:border-l"
+  return createPortal(
+    <>
+      <div
+        aria-hidden="true"
+        onClick={onClose}
+        className="fixed inset-0 z-[1190] bg-black/25 md:hidden"
+      />
+      <aside
+        ref={panelRef}
+        role="dialog"
+        aria-label={`Lot ${lot.code} details`}
+        className="fixed z-[1200] flex flex-col border shadow-xl inset-x-0 bottom-0 max-h-[80vh] rounded-t-2xl md:inset-y-0 md:left-auto md:right-0 md:top-0 md:bottom-0 md:max-h-none md:w-[380px] md:rounded-none md:border-l"
       style={{
         backgroundColor: 'var(--color-surface-card)',
         borderColor: 'var(--color-border-subtle)',
@@ -247,6 +254,8 @@ export function LotInspectorDrawer({
           {footerSlot}
         </div>
       )}
-    </aside>
+      </aside>
+    </>,
+    document.body,
   )
 }
