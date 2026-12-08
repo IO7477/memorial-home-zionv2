@@ -1,16 +1,15 @@
 import { useQuery } from '@tanstack/react-query'
 import { animate } from 'animejs'
 import L from 'leaflet'
-import { Info, LocateFixed, Minus, Plus, RotateCcw, X } from 'lucide-react'
+import { Info, LocateFixed, Minus, Plus, RotateCcw, Trees, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { StatusBadge } from '../../components/StatusBadge'
 import { lotService } from '../../services/lotService'
 import type { Lot, ParkSection } from '../../types/schemas'
 import { prefersReducedMotion } from '../../utils/motion'
 import { BlueprintPickerController } from './BlueprintPickerController'
 import { LotInspectorDrawer } from './LotInspectorDrawer'
 import {
-  BLUEPRINT_IMAGE_URL,
-  createSectionFallbackBlueprintUri,
   DEFAULT_MAP_FILTERS,
   filterLots,
   getLotPolygonStyle,
@@ -20,6 +19,7 @@ import {
 } from './mapConfig'
 import { MapFilterBar } from './MapFilterBar'
 import { MapLegend } from './MapLegend'
+import { getSectionVectorBackdropUri } from './sectionVectors'
 
 interface BlueprintMapProps {
   mode: MapMode
@@ -27,7 +27,6 @@ interface BlueprintMapProps {
   section?: ParkSection | null
   allSections?: ParkSection[]
   sectionTitle?: string
-  blueprintImageUrl?: string
   highlightedLotId?: string | null
   isBlockPickerOpen?: boolean
   onNavigateSection?: (targetSectionId: string) => void
@@ -36,6 +35,7 @@ interface BlueprintMapProps {
 }
 
 const EMPTY_SECTIONS: ParkSection[] = []
+const SLOT_LABEL_ZOOM_THRESHOLD = 1.25
 
 export function BlueprintMap({
   mode,
@@ -43,7 +43,6 @@ export function BlueprintMap({
   section = null,
   allSections = EMPTY_SECTIONS,
   sectionTitle,
-  blueprintImageUrl,
   highlightedLotId = null,
   isBlockPickerOpen = false,
   onNavigateSection,
@@ -60,8 +59,10 @@ export function BlueprintMap({
   const neighborToastRef = useRef<HTMLDivElement | null>(null)
 
   const [mapInstance, setMapInstance] = useState<L.Map | null>(null)
+  const [zoomLevel, setZoomLevel] = useState(0)
   const [filters, setFilters] = useState<MapFilters>(DEFAULT_MAP_FILTERS)
   const [selectedLotId, setSelectedLotId] = useState<string | null>(null)
+  const [hoveredLot, setHoveredLot] = useState<Lot | null>(null)
   const [neighborNotice, setNeighborNotice] = useState<string | null>(null)
 
   const activeBounds = useMemo(() => section?.bounds ?? MAP_BOUNDS, [section])
@@ -109,7 +110,7 @@ export function BlueprintMap({
     }
   }, [neighborNotice])
 
-  // Initialize Leaflet CRS.Simple map once per section
+  // Initialize Leaflet CRS.Simple map with preferCanvas & vectorized backdrop
   useEffect(() => {
     const container = containerRef.current
     if (!container) return
@@ -118,6 +119,7 @@ export function BlueprintMap({
 
     const map = L.map(container, {
       crs: L.CRS.Simple,
+      preferCanvas: true,
       zoomControl: false,
       attributionControl: false,
       minZoom: -2,
@@ -130,21 +132,27 @@ export function BlueprintMap({
       maxBoundsViscosity: 0.85,
     })
 
-    let didFallback = false
-    const primaryUrl = blueprintImageUrl ?? BLUEPRINT_IMAGE_URL
-    const overlay = L.imageOverlay(primaryUrl, activeBounds)
-    overlay.on('error', () => {
-      if (didFallback) return
-      didFallback = true
-      overlay.setUrl(createSectionFallbackBlueprintUri(sectionTitle))
-    })
-    overlay.addTo(map)
+    const vectorBackdropUri = getSectionVectorBackdropUri(sectionId, sectionTitle)
+    L.imageOverlay(vectorBackdropUri, activeBounds).addTo(map)
 
     const lotsLayer = L.layerGroup().addTo(map)
     const blockLabelsLayer = L.layerGroup().addTo(map)
     const neighborsLayer = L.layerGroup().addTo(map)
     const polygonsMap = polygonsByIdRef.current
+
     map.fitBounds(activeBounds, { padding: [24, 24] })
+    setZoomLevel(map.getZoom())
+
+    function handleZoomEnd() {
+      setZoomLevel(map.getZoom())
+    }
+
+    function handleMapMouseOut() {
+      setHoveredLot(null)
+    }
+
+    map.on('zoomend', handleZoomEnd)
+    map.on('mouseout', handleMapMouseOut)
 
     mapRef.current = map
     lotsLayerRef.current = lotsLayer
@@ -153,17 +161,20 @@ export function BlueprintMap({
     setMapInstance(map)
 
     return () => {
+      map.off('zoomend', handleZoomEnd)
+      map.off('mouseout', handleMapMouseOut)
       polygonsMap.clear()
       lotsLayerRef.current = null
       blockLabelsLayerRef.current = null
       neighborsLayerRef.current = null
       mapRef.current = null
       setMapInstance(null)
+      setHoveredLot(null)
       map.remove()
     }
-  }, [sectionId, sectionTitle, blueprintImageUrl, activeBounds])
+  }, [sectionId, sectionTitle, activeBounds])
 
-  // Render/update lot polygons and block code labels
+  // Render/update lot polygons and zoom-aware micro-labels
   useEffect(() => {
     const lotsLayer = lotsLayerRef.current
     const blockLabelsLayer = blockLabelsLayerRef.current
@@ -177,6 +188,7 @@ export function BlueprintMap({
       string,
       { minY: number; maxY: number; minX: number; maxX: number }
     >()
+    const showSlotLetters = zoomLevel >= SLOT_LABEL_ZOOM_THRESHOLD
 
     for (const lot of lots) {
       const isDimmed = !matchingIds.has(lot.id)
@@ -188,14 +200,14 @@ export function BlueprintMap({
         getLotPolygonStyle(lot, mode, { isDimmed, isSelected, isHighlighted }),
       )
 
-      const tooltipStatus =
-        mode === 'customer' && lot.status !== 'Available' && lot.status !== 'Reserved'
-          ? 'Unavailable'
-          : lot.status
-      polygon.bindTooltip(
-        `<span style="font-family:var(--font-mono);font-weight:600;">${lot.code}</span> · ${lot.tier} · ${tooltipStatus}`,
-        { direction: 'top', sticky: true },
-      )
+      polygon.on('mouseover', () => {
+        if (isBlockPickerOpen) return
+        setHoveredLot(lot)
+      })
+
+      polygon.on('mouseout', () => {
+        setHoveredLot((current) => (current?.id === lot.id ? null : current))
+      })
 
       polygon.on('click', () => {
         if (isBlockPickerOpen) return
@@ -205,18 +217,38 @@ export function BlueprintMap({
       polygon.addTo(lotsLayer)
       polygonsByIdRef.current.set(lot.id, polygon)
 
-      const existing = blockBoundsByCode.get(lot.blockCode)
-      let minY = existing?.minY ?? Infinity
-      let maxY = existing?.maxY ?? -Infinity
-      let minX = existing?.minX ?? Infinity
-      let maxX = existing?.maxX ?? -Infinity
+      let lotMinY = Infinity
+      let lotMaxY = -Infinity
+      let lotMinX = Infinity
+      let lotMaxX = -Infinity
       for (const [y, x] of lot.polygonCoords) {
-        if (y < minY) minY = y
-        if (y > maxY) maxY = y
-        if (x < minX) minX = x
-        if (x > maxX) maxX = x
+        if (y < lotMinY) lotMinY = y
+        if (y > lotMaxY) lotMaxY = y
+        if (x < lotMinX) lotMinX = x
+        if (x > lotMaxX) lotMaxX = x
       }
-      blockBoundsByCode.set(lot.blockCode, { minY, maxY, minX, maxX })
+
+      if (showSlotLetters && !isDimmed) {
+        const slotCenterY = (lotMinY + lotMaxY) / 2
+        const slotCenterX = (lotMinX + lotMaxX) / 2
+        L.marker([slotCenterY, slotCenterX], {
+          interactive: false,
+          icon: L.divIcon({
+            className: 'mhz-div-icon',
+            iconSize: [14, 12],
+            iconAnchor: [7, 6],
+            html: `<span style="display:flex;align-items:center;justify-content:center;width:14px;height:12px;color:rgba(26,29,32,0.72);font-family:var(--font-mono);font-size:8px;font-weight:700;pointer-events:none;user-select:none;">${lot.slotLetter}</span>`,
+          }),
+        }).addTo(blockLabelsLayer)
+      }
+
+      const existing = blockBoundsByCode.get(lot.blockCode)
+      blockBoundsByCode.set(lot.blockCode, {
+        minY: Math.min(existing?.minY ?? Infinity, lotMinY),
+        maxY: Math.max(existing?.maxY ?? -Infinity, lotMaxY),
+        minX: Math.min(existing?.minX ?? Infinity, lotMinX),
+        maxX: Math.max(existing?.maxX ?? -Infinity, lotMaxX),
+      })
     }
 
     for (const [blockCode, bounds] of blockBoundsByCode.entries()) {
@@ -226,15 +258,15 @@ export function BlueprintMap({
         interactive: false,
         icon: L.divIcon({
           className: 'mhz-div-icon',
-          iconSize: [74, 22],
-          iconAnchor: [37, 11],
-          html: `<div style="display:inline-flex;align-items:center;justify-content:center;width:74px;padding:1px 6px;border-radius:6px;background:rgba(255,255,255,0.9);border:1px solid #D8E0DC;color:#2E5E4E;font-family:var(--font-mono);font-size:10px;font-weight:700;letter-spacing:0.04em;box-shadow:0 1px 2px rgba(0,0,0,0.12);pointer-events:none;">${blockCode}</div>`,
+          iconSize: [44, 14],
+          iconAnchor: [22, 7],
+          html: `<div style="display:inline-flex;align-items:center;justify-content:center;width:44px;padding:1px 4px;border-radius:4px;background:rgba(250,250,250,0.88);border:1px solid rgba(46,94,78,0.28);color:#2E5E4E;font-family:var(--font-mono);font-size:9px;font-weight:700;letter-spacing:0.03em;line-height:1.15;pointer-events:none;user-select:none;">${blockCode}</div>`,
         }),
       }).addTo(blockLabelsLayer)
     }
-  }, [lots, matchingIds, selectedLotId, highlightedLotId, mode, isBlockPickerOpen])
+  }, [lots, matchingIds, selectedLotId, highlightedLotId, mode, isBlockPickerOpen, zoomLevel])
 
-  // Render floating adjacent page connectors ("Connect to Page XX")
+  // Render compact edge adjacent page connectors ("Connect to Page XX")
   useEffect(() => {
     const layer = neighborsLayerRef.current
     if (!layer) return
@@ -248,20 +280,19 @@ export function BlueprintMap({
     for (const neighbor of section.neighbors) {
       const target = sectionsById.get(neighbor.targetSectionId)
       const isDigitized = target?.isDigitized ?? false
-      const labelText = target
-        ? `Connect to ${target.pageRef} (${target.name})`
-        : neighbor.label
+      const shortText = target ? `Connect to ${target.pageRef}` : neighbor.label
+      const fullTitle = target ? `${shortText} (${target.name})` : neighbor.label
 
       const marker = L.marker(neighbor.position, {
         icon: L.divIcon({
           className: 'mhz-div-icon',
-          iconSize: [210, 28],
-          iconAnchor: [105, 14],
-          html: `<button type="button" style="display:inline-flex;align-items:center;justify-content:center;width:210px;padding:4px 10px;border-radius:9999px;background:${
-            isDigitized ? '#2E5E4E' : 'rgba(255,255,255,0.95)'
+          iconSize: [142, 24],
+          iconAnchor: [71, 12],
+          html: `<button type="button" title="${fullTitle}" style="display:inline-flex;align-items:center;justify-content:center;width:142px;padding:3px 10px;border-radius:9999px;background:${
+            isDigitized ? '#2E5E4E' : 'rgba(255,255,255,0.94)'
           };color:${isDigitized ? '#FFFFFF' : '#525B60'};border:1.5px solid ${
             isDigitized ? '#C5A059' : '#CBD5E1'
-          };font-family:var(--font-sans);font-size:10.5px;font-weight:600;box-shadow:0 2px 6px rgba(0,0,0,0.14);cursor:pointer;white-space:nowrap;">${labelText}</button>`,
+          };font-family:var(--font-sans);font-size:11px;font-weight:600;line-height:1.2;box-shadow:0 1px 4px rgba(0,0,0,0.12);cursor:pointer;white-space:nowrap;">${shortText}</button>`,
         }),
       })
 
@@ -279,7 +310,7 @@ export function BlueprintMap({
     }
   }, [section, allSections, onNavigateSection])
 
-  // Auto-select, fly to, and pulse-highlight lot when highlightedLotId is set
+  // Auto-select, fly to, and SVG-pulse highlight lot when highlightedLotId is set
   useEffect(() => {
     const map = mapRef.current
     if (!map || !highlightedLotId || lots.length === 0) {
@@ -299,12 +330,13 @@ export function BlueprintMap({
       const bounds = L.latLngBounds(targetLot.polygonCoords)
       map.flyToBounds(bounds, {
         padding: [110, 110],
-        maxZoom: 1.25,
+        maxZoom: 1.5,
         duration: prefersReducedMotion() ? 0 : 0.65,
       })
     }
 
     const pulsePolygon = L.polygon(targetLot.polygonCoords, {
+      renderer: L.svg(),
       color: '#C5A059',
       fillColor: '#C5A059',
       fillOpacity: 0.24,
@@ -355,7 +387,7 @@ export function BlueprintMap({
         className="relative isolate w-full h-[640px] sm:h-[680px] rounded-2xl border overflow-hidden shadow-xs"
         style={{
           borderColor: 'var(--color-border-subtle)',
-          backgroundColor: '#F6F9F7',
+          backgroundColor: '#FAFAFA',
         }}
       >
         <div
@@ -429,6 +461,45 @@ export function BlueprintMap({
             </div>
           )}
         </div>
+
+        {/* Single Controlled Hover Status Pill (prevents stacked tooltips) */}
+        {hoveredLot && !isBlockPickerOpen && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 z-[410] flex items-center gap-2 rounded-full border px-3.5 py-1.5 shadow-md backdrop-blur-sm whitespace-nowrap"
+            style={{
+              backgroundColor: 'rgba(255, 255, 255, 0.96)',
+              borderColor: 'var(--color-brand-accent)',
+              color: 'var(--color-ink-primary)',
+            }}
+          >
+            <span
+              className="text-xs font-bold"
+              style={{
+                fontFamily: 'var(--font-mono)',
+                color: 'var(--color-brand-primary)',
+              }}
+            >
+              {hoveredLot.code}
+            </span>
+            <span className="text-[11px]" style={{ color: 'var(--color-ink-secondary)' }}>
+              · {hoveredLot.tier}
+            </span>
+            <StatusBadge
+              status={hoveredLot.status}
+              customerMode={mode === 'customer'}
+              size="sm"
+            />
+            {hoveredLot.hasTree && (
+              <Trees
+                className="h-3.5 w-3.5 shrink-0"
+                style={{ color: 'var(--color-status-available)' }}
+                aria-label="Includes Tree"
+              />
+            )}
+          </div>
+        )}
 
         {/* Loading / Error State Overlay */}
         {(isLoading || isError) && (

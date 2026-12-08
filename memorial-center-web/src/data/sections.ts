@@ -36,9 +36,9 @@ export const SEED_SECTIONS: ParkSection[] = [
       [1647.06, 1000],
     ],
     neighbors: [
-      { label: 'Connect to Page 02', targetSectionId: 'memory-lawns-2', position: [860, 210] },
-      { label: 'Connect to Page 04', targetSectionId: 'memory-lawns-4', position: [560, 100] },
-      { label: 'Connect to Page 05', targetSectionId: 'memory-lawns-5', position: [440, 610] },
+      { label: 'Connect to Page 02', targetSectionId: 'memory-lawns-2', position: [960, 215] },
+      { label: 'Connect to Page 04', targetSectionId: 'memory-lawns-4', position: [600, 175] },
+      { label: 'Connect to Page 05', targetSectionId: 'memory-lawns-5', position: [435, 620] },
     ],
   },
   {
@@ -223,8 +223,8 @@ export const SEED_SECTIONS: ParkSection[] = [
       [607.14, 1000],
     ],
     neighbors: [
-      { label: 'Connect to Page 04', targetSectionId: 'memory-lawns-4', position: [470, 400] },
-      { label: 'Connect to Page 13', targetSectionId: 'plaza-of-dignity-1', position: [340, 810] },
+      { label: 'Connect to Page 04', targetSectionId: 'memory-lawns-4', position: [468, 420] },
+      { label: 'Connect to Page 13', targetSectionId: 'plaza-of-dignity-1', position: [335, 830] },
     ],
   },
   {

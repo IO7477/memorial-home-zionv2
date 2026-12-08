@@ -164,7 +164,6 @@ export function StaffMapEditorPage() {
             section={activeSection}
             allSections={sectionsQuery.data}
             sectionTitle={activeSection?.name}
-            blueprintImageUrl={activeSection?.blueprintImageUrl}
             highlightedLotId={highlightedLotId}
             isBlockPickerOpen={isBlockPickerOpen}
             onNavigateSection={(targetId) => setSearchParams({ section: targetId })}
