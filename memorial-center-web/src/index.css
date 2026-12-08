@@ -11,3 +11,13 @@
     -moz-osx-font-smoothing: grayscale;
   }
 }
+
+.leaflet-container {
+  background-color: #f3f7f4;
+  font-family: var(--font-sans);
+}
+
+.mhz-div-icon {
+  background: transparent;
+  border: none;
+}

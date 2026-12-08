@@ -3,7 +3,9 @@ import { AppShellCustomer } from './components/AppShellCustomer'
 import { AppShellStaff } from './components/AppShellStaff'
 import { DemoUtilityBar } from './components/DemoUtilityBar'
 import { RouteStub } from './components/RouteStub'
+import { CustomerMapPage } from './features/customer/CustomerMapPage'
 import { StaffLoginStub } from './features/staff/StaffLoginStub'
+import { StaffMapPage } from './features/staff/StaffMapPage'
 
 function App() {
   return (
@@ -30,16 +32,7 @@ function App() {
               />
             }
           />
-          <Route
-            path="/map"
-            element={
-              <RouteStub
-                title="Interactive Park Lot Map"
-                portal="Customer Portal"
-                description="Browse available Lawn, Garden, Family Estate, and Columbarium Niche plots across Lawn A and Lawn B."
-              />
-            }
-          />
+          <Route path="/map" element={<CustomerMapPage />} />
         </Route>
 
         <Route path="/staff/login" element={<StaffLoginStub />} />
@@ -55,16 +48,7 @@ function App() {
               />
             }
           />
-          <Route
-            path="map"
-            element={
-              <RouteStub
-                title="Staff Map Editor"
-                portal="Staff Portal"
-                description="Interactive lot status management and plot geometry overlay."
-              />
-            }
-          />
+          <Route path="map" element={<StaffMapPage />} />
           <Route
             path="inquiries"
             element={

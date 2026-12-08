@@ -1,0 +1,260 @@
+import type L from 'leaflet'
+import type { Lot, LotStatus, LotType } from '../../types/schemas'
+
+export type MapMode = 'customer' | 'staff'
+
+export type PriceRangeFilter = 'all' | 'under-100k' | '100k-250k' | 'above-250k'
+
+export interface MapFilters {
+  search: string
+  type: 'All' | LotType
+  status: string
+  priceRange: PriceRangeFilter
+}
+
+export const DEFAULT_MAP_FILTERS: MapFilters = {
+  search: '',
+  type: 'All',
+  status: 'All',
+  priceRange: 'all',
+}
+
+export const MAP_BOUNDS: [[number, number], [number, number]] = [
+  [0, 0],
+  [800, 1000],
+]
+
+export const BLUEPRINT_IMAGE_URL = '/assets/blueprint.png'
+
+const FALLBACK_BLUEPRINT_SVG = `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 800" width="1000" height="800">
+  <rect width="1000" height="800" fill="#F3F7F4"/>
+  <!-- Outer Botanical Border -->
+  <rect x="16" y="16" width="968" height="768" rx="18" fill="none" stroke="#CBD8D1" stroke-width="2"/>
+
+  <!-- Lawn A — Garden of Peace (Leaflet y: 446..754 -> SVG y: 46..354) -->
+  <rect x="42" y="46" width="916" height="308" rx="14" fill="#E6EFEA" stroke="#C5D6CD" stroke-width="1.5"/>
+  <rect x="52" y="192" width="896" height="16" rx="4" fill="#F6F8F7" stroke="#D8E0DC" stroke-width="1"/>
+
+  <!-- Lawn B — Cypress Grove (Leaflet y: 46..354 -> SVG y: 446..754) -->
+  <rect x="42" y="446" width="916" height="308" rx="14" fill="#E6EFEA" stroke="#C5D6CD" stroke-width="1.5"/>
+  <rect x="52" y="592" width="896" height="16" rx="4" fill="#F6F8F7" stroke="#D8E0DC" stroke-width="1"/>
+
+  <!-- Central Promenade & Spine Road (Leaflet y: 368..432 -> SVG y: 368..432) -->
+  <rect x="28" y="368" width="944" height="64" rx="8" fill="#E4E9E6" stroke="#C8D2CD" stroke-width="1.5"/>
+  <line x1="40" y1="400" x2="960" y2="400" stroke="#C5A059" stroke-width="1.5" stroke-dasharray="8 8" opacity="0.65"/>
+
+  <!-- Reflection Plaza Center -->
+  <circle cx="500" cy="400" r="28" fill="#FFFFFF" stroke="#C5A059" stroke-width="2"/>
+  <circle cx="500" cy="400" r="14" fill="#E6EFEA" stroke="#2E5E4E" stroke-width="1.5"/>
+
+  <!-- Chapel & Restroom Architectural Footprints -->
+  <rect x="128" y="376" width="104" height="48" rx="6" fill="#FFFFFF" stroke="#2E5E4E" stroke-width="1.5"/>
+  <rect x="774" y="380" width="92" height="40" rx="6" fill="#FFFFFF" stroke="#525B60" stroke-width="1.2"/>
+
+  <!-- Entrance Drive & Parking Zone (Bottom, Leaflet y: 0..40 -> SVG y: 760..800) -->
+  <rect x="110" y="762" width="140" height="28" rx="5" fill="#E4E9E6" stroke="#C8D2CD" stroke-width="1"/>
+  <rect x="440" y="762" width="120" height="28" rx="5" fill="#F6EFE0" stroke="#C5A059" stroke-width="1.5"/>
+
+  <!-- Vertical Park Walkways -->
+  <line x1="500" y1="46" x2="500" y2="354" stroke="#D8E0DC" stroke-width="6"/>
+  <line x1="500" y1="446" x2="500" y2="754" stroke="#D8E0DC" stroke-width="6"/>
+
+  <!-- Botanical Tree Canopy Accents -->
+  <g fill="#2E5E4E" opacity="0.16">
+    <circle cx="32" cy="46" r="10"/><circle cx="968" cy="46" r="10"/>
+    <circle cx="32" cy="354" r="10"/><circle cx="968" cy="354" r="10"/>
+    <circle cx="32" cy="446" r="10"/><circle cx="968" cy="446" r="10"/>
+    <circle cx="32" cy="754" r="10"/><circle cx="968" cy="754" r="10"/>
+    <circle cx="320" cy="400" r="11"/><circle cx="680" cy="400" r="11"/>
+  </g>
+</svg>
+`.trim()
+
+export const FALLBACK_BLUEPRINT_SVG_DATA_URI = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
+  FALLBACK_BLUEPRINT_SVG,
+)}`
+
+export interface MapMarkerConfig {
+  id: string
+  label: string
+  coords: [number, number]
+  variant: 'amenity' | 'section'
+}
+
+export const AMENITY_MARKERS: MapMarkerConfig[] = [
+  { id: 'amenity-gate', label: 'Main Gate', coords: [24, 500], variant: 'amenity' },
+  { id: 'amenity-parking', label: 'Parking', coords: [24, 180], variant: 'amenity' },
+  { id: 'amenity-chapel', label: 'Chapel', coords: [400, 180], variant: 'amenity' },
+  { id: 'amenity-restrooms', label: 'Restrooms', coords: [400, 820], variant: 'amenity' },
+]
+
+export const SECTION_LABELS: MapMarkerConfig[] = [
+  {
+    id: 'section-lawn-a',
+    label: 'Lawn A — Garden of Peace',
+    coords: [774, 500],
+    variant: 'section',
+  },
+  {
+    id: 'section-lawn-b',
+    label: 'Lawn B — Cypress Grove',
+    coords: [374, 500],
+    variant: 'section',
+  },
+]
+
+export function formatPhp(amount: number): string {
+  return new Intl.NumberFormat('en-PH', {
+    style: 'currency',
+    currency: 'PHP',
+    maximumFractionDigits: 0,
+  }).format(amount)
+}
+
+export function matchesPriceRange(price: number, range: PriceRangeFilter): boolean {
+  switch (range) {
+    case 'all':
+      return true
+    case 'under-100k':
+      return price < 100000
+    case '100k-250k':
+      return price >= 100000 && price <= 250000
+    case 'above-250k':
+      return price > 250000
+  }
+}
+
+export function filterLots(lots: Lot[], filters: MapFilters, mode: MapMode): Set<string> {
+  const query = filters.search.trim().toLowerCase()
+  const matched = new Set<string>()
+
+  for (const lot of lots) {
+    if (query && !lot.code.toLowerCase().includes(query)) {
+      continue
+    }
+    if (filters.type !== 'All' && lot.type !== filters.type) {
+      continue
+    }
+    if (filters.status !== 'All') {
+      if (mode === 'customer') {
+        if (filters.status === 'Available' && lot.status !== 'Available') continue
+        if (filters.status === 'Unavailable' && lot.status === 'Available') continue
+      } else if (lot.status !== filters.status) {
+        continue
+      }
+    }
+    if (!matchesPriceRange(lot.price, filters.priceRange)) {
+      continue
+    }
+    matched.add(lot.id)
+  }
+
+  return matched
+}
+
+interface StatusStyleSpec {
+  color: string
+  fillColor: string
+  dashArray?: string
+  weight: number
+}
+
+const STAFF_POLYGON_STYLES: Record<LotStatus, StatusStyleSpec> = {
+  Available: {
+    color: '#2E7D5B',
+    fillColor: '#2E7D5B',
+    weight: 1.8,
+  },
+  Reserved: {
+    color: '#C9821E',
+    fillColor: '#C9821E',
+    dashArray: '6, 5',
+    weight: 2,
+  },
+  Sold: {
+    color: '#3B6B9B',
+    fillColor: '#3B6B9B',
+    weight: 2.2,
+  },
+  Occupied: {
+    color: '#64748B',
+    fillColor: '#64748B',
+    dashArray: '8, 3, 2, 3',
+    weight: 1.8,
+  },
+  Maintenance: {
+    color: '#B9382C',
+    fillColor: '#B9382C',
+    dashArray: '2, 5',
+    weight: 2.2,
+  },
+}
+
+const CUSTOMER_UNAVAILABLE_STYLE: StatusStyleSpec = {
+  color: '#64748B',
+  fillColor: '#64748B',
+  dashArray: '4, 4',
+  weight: 1.5,
+}
+
+export function getLotPolygonStyle(
+  lot: Lot,
+  mode: MapMode,
+  state: { isDimmed: boolean; isSelected: boolean; isHighlighted: boolean },
+): L.PathOptions {
+  const base =
+    mode === 'customer' && lot.status !== 'Available'
+      ? CUSTOMER_UNAVAILABLE_STYLE
+      : STAFF_POLYGON_STYLES[lot.status]
+
+  if (state.isDimmed && !state.isSelected && !state.isHighlighted) {
+    return {
+      color: base.color,
+      fillColor: base.fillColor,
+      dashArray: base.dashArray,
+      weight: 1,
+      opacity: 0.22,
+      fillOpacity: 0.08,
+    }
+  }
+
+  if (state.isSelected || state.isHighlighted) {
+    return {
+      color: '#C5A059',
+      fillColor: base.fillColor,
+      dashArray: undefined,
+      weight: 3.5,
+      opacity: 1,
+      fillOpacity: 0.56,
+    }
+  }
+
+  return {
+    color: base.color,
+    fillColor: base.fillColor,
+    dashArray: base.dashArray,
+    weight: base.weight,
+    opacity: 0.92,
+    fillOpacity: lot.status === 'Available' ? 0.34 : 0.28,
+  }
+}
+
+export interface LegendItemConfig {
+  label: string
+  color: string
+  dashArray?: string
+}
+
+export const CUSTOMER_LEGEND_ITEMS: LegendItemConfig[] = [
+  { label: 'Available', color: '#2E7D5B' },
+  { label: 'Unavailable', color: '#64748B', dashArray: '4,4' },
+]
+
+export const STAFF_LEGEND_ITEMS: LegendItemConfig[] = [
+  { label: 'Available', color: '#2E7D5B' },
+  { label: 'Reserved', color: '#C9821E', dashArray: '5,4' },
+  { label: 'Sold', color: '#3B6B9B' },
+  { label: 'Occupied', color: '#64748B', dashArray: '7,2,2,2' },
+  { label: 'Maintenance', color: '#B9382C', dashArray: '2,4' },
+]
