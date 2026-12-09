@@ -18,3 +18,7 @@ pnpm-debug.log*
 .idea/
 .DS_Store
 Thumbs.db
+
+# Python (site-plan generator)
+__pycache__/
+*.pyc

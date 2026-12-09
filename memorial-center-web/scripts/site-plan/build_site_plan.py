@@ -1,0 +1,380 @@
+"""Build the Level 1 site plan for the park overview map.
+
+Writes (relative to memorial-center-web/):
+  src/data/parkNetwork.ts      snapped, non-overlapping road + pathwalk network (Leaflet vector layers)
+  src/data/parkSitePlanArt.ts  base artwork + road-name artwork (SVG data URIs)
+  src/data/sections.ts         overviewPolygonCoords + labelPosition of every section (in place)
+
+Usage:  pip install -r scripts/site-plan/requirements.txt
+        python scripts/site-plan/build_site_plan.py
+Then:   npm test   (topology checks: no overlaps, every junction snapped)
+If section outlines change, bump STORAGE_KEYS.sections in src/services/storage.ts.
+"""
+import sys, math, json, random, re
+from pathlib import Path
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+sys.path.insert(0, str(HERE))
+from shapely.geometry import LineString, Point, Polygon, MultiPolygon
+from shapely.ops import unary_union, polylabel, substring
+from shapely import affinity
+import geom as G
+import network as N
+
+S = 0.5
+def T(x, y):
+    return (20 + x * S, 110 + (y - 250) * S)
+def tg(g):
+    return affinity.affine_transform(g, [S, 0, 0, S, 20, 110 - 250 * S])
+def f(v):
+    s = f'{v:.1f}'
+    return '0' if s in ('0.0', '-0.0') else (s[:-2] if s.endswith('.0') else s)
+def polys(g):
+    if g.is_empty:
+        return []
+    return [p for p in getattr(g, 'geoms', [g]) if p.geom_type == 'Polygon']
+def path_d(g, tol=0.25):
+    g = g.simplify(tol, preserve_topology=True)
+    out = []
+    for p in polys(g):
+        for ring in [p.exterior, *p.interiors]:
+            pts = list(ring.coords)[:-1]
+            out.append('M' + ' L'.join(f'{f(x)} {f(y)}' for x, y in pts) + ' Z')
+    return ' '.join(out)
+def line_d(pts):
+    return 'M' + ' L'.join(f'{f(x)} {f(y)}' for x, y in pts)
+def biggest(g):
+    ps = polys(g)
+    return max(ps, key=lambda p: p.area)
+
+net = N.build_network()
+pads = unary_union([G.ADMIN_PAD, G.CHAPEL_PAD])
+blockers = unary_union([net['streets'], net['highway'], net['path_surface'], pads])
+disk = Point(G.CIRCLE_C).buffer(G.CIRCLE_R + G.CIRCLE_W / 2, resolution=96)
+inner = Point(G.CIRCLE_C).buffer(G.CIRCLE_R - G.CIRCLE_W / 2, resolution=96)
+
+# ------------------------------------------------------------ parcels
+sections = {}
+for sid, cell in G.SECTION_CELLS.items():
+    sections[sid] = biggest(Polygon(cell).intersection(G.GROUND).difference(blockers).difference(disk))
+far = 400
+def ext(p):
+    dx, dy = p[0] - G.HUB[0], p[1] - G.HUB[1]; d = math.hypot(dx, dy)
+    return (G.HUB[0] + dx / d * far, G.HUB[1] + dy / d * far)
+W, Nn, E, Ss = (ext(G.SPOKES[k]) for k in 'WNES')
+quads = {'NW': Polygon([G.HUB, W, (W[0], Nn[1]), Nn]), 'NE': Polygon([G.HUB, Nn, (E[0], Nn[1]), E]),
+         'SE': Polygon([G.HUB, E, (E[0], Ss[1]), Ss]), 'SW': Polygon([G.HUB, Ss, (W[0], Ss[1]), W])}
+for q, poly in quads.items():
+    sections[G.QUAD_TO_SECTION[q]] = biggest(inner.intersection(poly).difference(net['spoke_surface']))
+taken = unary_union(list(sections.values()))
+reserve = biggest(Polygon(G.RESERVE_CELL).intersection(G.GROUND).difference(blockers).difference(taken))
+# Context lawns = whatever ground is left, split naturally by roads and paths (no hand-drawn seams)
+free = G.GROUND.difference(blockers).difference(disk).difference(taken).difference(reserve)
+NAMED = {'Memory Lawns 6-A / 6-B': (800, 1100), 'Emerald Lawns 1': (1040, 950), 'utility': (1200, 1190)}
+context = {}
+for i, comp in enumerate(sorted(polys(free), key=lambda p: -p.area)):
+    if comp.area < 30:
+        continue
+    name = next((n for n, pt in NAMED.items() if comp.contains(Point(pt))), f'lawn-{i}')
+    context[name] = comp
+assert all(n in context for n in NAMED), [n for n in NAMED if n not in context]
+
+# ------------------------------------------------------------ svg-space geometry
+sec_s = {k: tg(v) for k, v in sections.items()}
+ctx_s = {k: tg(v) for k, v in context.items()}
+util = ctx_s.get('utility')
+res_s = tg(reserve)
+ground = tg(G.GROUND)
+
+random.seed(7)
+TREE_BANDS = [
+    [(905, 230), (1100, 150), (1290, 180)],
+    [(1300, 330), (1460, 380), (1560, 540), (1700, 620), (1870, 760), (1960, 980)],
+    [(1950, 1120), (1990, 1250)],
+    [(470, 1180), (600, 1200), (730, 1240), (790, 1330)],
+    [(1150, 1300), (1300, 1260), (1420, 1300)],
+]
+trees = []
+for band in TREE_BANDS:
+    ln = LineString(band); n = max(3, int(ln.length / 28))
+    for i in range(n + 1):
+        p = ln.interpolate(i / n, normalized=True)
+        for _ in range(2):
+            x = p.x + random.uniform(-26, 26); y = p.y + random.uniform(-22, 22)
+            if G.GROUND.buffer(14).contains(Point(x, y)) or net['highway'].buffer(10).contains(Point(x, y)):
+                continue
+            sx, sy = T(x, y); trees.append((sx, sy, random.uniform(7, 12.5)))
+
+ctx_labels = []
+for name, g in ctx_s.items():
+    if name[0].isupper():
+        pt = polylabel(biggest(g), tolerance=0.5); ctx_labels.append((name, pt.x, pt.y))
+admin_bldg = Polygon([T(240, 676), T(282, 660), T(292, 692), T(250, 708)])
+chapel_bldg = Polygon([T(318, 818), T(362, 806), T(378, 846), T(334, 860)])
+ux, uy = T(1190, 1190)
+
+BASE = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 800" width="1000" height="800">
+  <defs>
+    <pattern id="g-minor" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M10 0H0V10" fill="none" stroke="#E4EBE7" stroke-width="0.5"/></pattern>
+    <pattern id="g-major" width="50" height="50" patternUnits="userSpaceOnUse"><rect width="50" height="50" fill="url(#g-minor)"/><path d="M50 0H0V50" fill="none" stroke="#D6E0DA" stroke-width="0.8"/></pattern>
+    <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V6" stroke="#A3B3AA" stroke-width="0.7"/></pattern>
+    <pattern id="hatch-fine" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><path d="M0 0V4" stroke="#C4D0C9" stroke-width="0.5"/></pattern>
+    <pattern id="lawn-dots" width="7" height="7" patternUnits="userSpaceOnUse"><circle cx="3.5" cy="3.5" r="0.55" fill="#B9CCC1"/></pattern>
+    <style>
+      text {{ font-family: Inter, 'Segoe UI', system-ui, sans-serif; }}
+      .ctx {{ font-size: 7px; font-style: italic; font-weight: 500; letter-spacing: 0.6px; fill: #6B7C73; text-anchor: middle; }}
+      .tb {{ font-size: 7px; letter-spacing: 0.8px; fill: #525B60; }}
+    </style>
+  </defs>
+  <rect width="1000" height="800" fill="#F5F8F6"/>
+  <rect width="1000" height="800" fill="url(#g-major)"/>
+  <rect x="10" y="10" width="980" height="780" rx="14" fill="none" stroke="#CFDAD4" stroke-width="1"/>
+  <g fill="#DDE8E1" stroke="#C3D4C9" stroke-width="0.6" opacity="0.9">{''.join(f'<circle cx="{f(x)}" cy="{f(y)}" r="{f(r)}"/>' for x, y, r in trees)}</g>
+  <path d="{path_d(ground)}" fill="#EAF1EC" stroke="#8FA398" stroke-width="1.1"/>
+  <g fill="#E1EBE4" stroke="#BCCDC3" stroke-width="0.7">{''.join(f'<path d="{path_d(g)}"/>' for g in ctx_s.values() if g is not util)}</g>
+  <g fill="url(#lawn-dots)">{''.join(f'<path d="{path_d(g)}"/>' for g in ctx_s.values() if g is not util)}</g>
+  {f'<path d="{path_d(util)}" fill="url(#hatch-fine)" stroke="#BCCDC3" stroke-width="0.7"/>' if util is not None else ''}
+  <g fill="#DCE8E0" stroke="#A9BFB2" stroke-width="0.8">{''.join(f'<path d="{path_d(g)}"/>' for g in sec_s.values())}</g>
+  <path d="{path_d(res_s)}" fill="#E6ECE8" stroke="#8FA398" stroke-width="0.9" stroke-dasharray="6 3"/>
+  <path d="{path_d(res_s)}" fill="url(#hatch)" opacity="0.55"/>
+  <g fill="#FFFFFF" stroke="#BAC6BF" stroke-width="0.9"><path d="{path_d(tg(G.ADMIN_PAD))}"/><path d="{path_d(tg(G.CHAPEL_PAD))}"/></g>
+  <g fill="#F6EFE0" stroke="#C5A059" stroke-width="0.9"><path d="{path_d(admin_bldg)}"/><path d="{path_d(chapel_bldg)}"/></g>
+  <path d="{line_d([T(*p) for p in G.PROPERTY_LINE])}" fill="none" stroke="#5E7266" stroke-width="0.9" stroke-dasharray="14 3 2 3"/>
+  {''.join(f'<text class="ctx" x="{f(x)}" y="{f(y + 2)}">{n}</text>' for n, x, y in ctx_labels)}
+  <text class="ctx" x="{f(ux)}" y="{f(uy)}" transform="rotate(-21 {f(ux)} {f(uy)})">Utility Block</text>
+  <g transform="translate(942, 74)">
+    <circle r="22" fill="#FFFFFF" stroke="#D8E0DC" stroke-width="1.5"/>
+    <polygon points="0,-16 5,0 0,-4 -5,0" fill="#2E5E4E"/>
+    <polygon points="0,16 5,0 0,4 -5,0" fill="#C5A059"/>
+    <text y="-26" font-size="10" font-weight="700" fill="#2E5E4E" text-anchor="middle">N</text>
+  </g>
+  <g transform="translate(640, 642)">
+    <rect width="330" height="58" rx="6" fill="#FFFFFF" fill-opacity="0.92" stroke="#CFDAD4"/>
+    <line x1="0" y1="24" x2="330" y2="24" stroke="#E1E8E4"/>
+    <line x1="188" y1="24" x2="188" y2="58" stroke="#E1E8E4"/>
+    <text x="12" y="16" font-family="Newsreader, Georgia, serif" font-size="12" font-weight="600" fill="#1A1D20">Mt. Zion Memorial Park · Rosales</text>
+    <text class="tb" x="318" y="16" text-anchor="end" fill="#2E5E4E" font-weight="700">SITE PLAN</text>
+    <text class="tb" x="12" y="38">Brgy. Palakipak, Rosales, Pangasinan</text>
+    <text class="tb" x="12" y="50" fill="#7A858C">Traced from official sectional maps (2024)</text>
+    <text class="tb" x="200" y="38">PHASE 1 · 47,001.00 SQM</text>
+    <text class="tb" x="200" y="50">PHASE 2 · 37,382.00 SQM</text>
+  </g>
+</svg>'''
+
+# ------------------------------------------------------------ annotation svg (labels above the vector roads)
+ax = {k: LineString([T(*c) for c in v.coords]) for k, v in net['axes'].items()}
+LABELS = [
+    ('macarthur', 0.42, 0.88, 'MACARTHUR HIGHWAY', None, 'hwy'),
+    ('carnation', 0.30, 0.98, 'CARNATION AVENUE', '10 M ROW', 'rd'),
+    ('hydrangea', 0.04, 0.96, 'HYDRANGEA RD', None, 'rd'),
+    ('chrysanthemum', 0.62, 0.92, 'CHRYSANTHEMUM LANE', '8 M ROW', 'rd'),
+    ('chrysanthemum', 0.21, 0.42, 'CHRYSANTHEMUM LANE', None, 'rd'),
+    ('calla', 0.53, 0.98, 'CALLA LILY ROAD', None, 'rd'),
+    ('rose', 0.50, 0.86, 'ROSE LANE', '7 M ROW', 'rd'),
+    ('gardenia', 0.06, 0.96, 'GARDENIA DR', None, 'rd'),
+    ('tulip', 0.0, 0.36, 'TULIP DRIVE', '8 M ROW', 'rd'),
+]
+defs, uses = [], []
+for i, (rid, t0, t1, text, row, cls) in enumerate(LABELS):
+    seg = substring(ax[rid], t0, t1, normalized=True)
+    pts = list(seg.coords)
+    if pts[0][0] > pts[-1][0] and abs(pts[0][0] - pts[-1][0]) > abs(pts[0][1] - pts[-1][1]) * 0.3:
+        pts = pts[::-1]  # keep text upright
+    lid = f'l{i}'
+    defs.append(f'<path id="{lid}" d="{line_d(pts)}"/>')
+    label = f'{text} · {row}' if row else text
+    uses.append(f'<text class="{cls}" dy="2.3"><textPath href="#{lid}" xlink:href="#{lid}" startOffset="50%">{label}</textPath></text>')
+cx, cy = T(*G.CIRCLE_C); cr = G.CIRCLE_R * S
+arc = [(cx + cr * math.cos(math.radians(160 - 140 * i / 40)), cy + cr * math.sin(math.radians(160 - 140 * i / 40))) for i in range(41)]
+defs.append(f'<path id="lo" d="{line_d(arc)}"/>')
+uses.append('<text class="rd" dy="2.3"><textPath href="#lo" xlink:href="#lo" startOffset="50%">ORCHIDS ROAD · 8 M ROW</textPath></text>')
+hx, hy = T(*G.HUB)
+ANNOT = f'''<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1000 800" width="1000" height="800">
+  <defs>{''.join(defs)}
+    <style>
+      text {{ font-family: Inter, 'Segoe UI', system-ui, sans-serif; }}
+      .rd {{ font-size: 6.4px; font-weight: 700; letter-spacing: 1.1px; fill: #FFFFFF; text-anchor: middle; }}
+      .hwy {{ font-size: 9px; font-weight: 700; letter-spacing: 2.4px; fill: #F1F5F9; text-anchor: middle; }}
+    </style>
+  </defs>
+  <circle cx="{f(cx)}" cy="{f(cy)}" r="{f(cr - G.CIRCLE_W * S / 2)}" fill="none" stroke="#C5A059" stroke-width="0.8"/>
+  <circle cx="{f(hx)}" cy="{f(hy)}" r="4.2" fill="#FFFFFF" stroke="#C5A059" stroke-width="1.2"/>
+  {''.join(uses)}
+</svg>'''
+
+# ------------------------------------------------------------ exact coverage (noded, shared vertices, 0.1 grid)
+import shapely
+from shapely.ops import polygonize
+def build_coverage(owners):
+    keys = list(owners)
+    lines = unary_union([owners[k].boundary for k in keys])
+    faces = list(polygonize(lines))
+    grouped = {k: [] for k in keys}
+    for face in faces:
+        rp = face.representative_point()
+        for k in keys:
+            if owners[k].buffer(1e-7).contains(rp):
+                grouped[k].append(face)
+                break
+    out = {}
+    for k, fs in grouped.items():
+        u = unary_union(fs)
+        out[k] = shapely.set_precision(u, 0.1)
+    return out
+owners = {('road', rid): tg(g) for rid, g in net['pieces'].items()}
+owners[('paths',)] = tg(net['path_surface'])
+for sid, g in sec_s.items():
+    owners[('sec', sid)] = g
+COV = build_coverage(owners)
+
+# ------------------------------------------------------------ network TS module
+import shapely
+def ts_polys(g, tol=None):
+    out = []
+    for p in polys(g):
+        rings = []
+        for ring in [p.exterior, *p.interiors]:
+            rings.append('[' + ', '.join(f'[{f(x)}, {f(y)}]' for x, y in list(ring.coords)[:-1]) + ']')
+        out.append('[' + ', '.join(rings) + ']')
+    return '[' + ',\n      '.join(out) + ']'
+def ts_line(ls, tol=None):
+    return '[' + ', '.join(f'[{f(x)}, {f(y)}]' for x, y in shapely.set_precision(tg(ls), 0.1).coords) + ']'
+
+road_meta = {r['id']: r for r in net['roads'].values()}
+road_meta['orchids'] = dict(id='orchids', name='Orchids Road', row=8, kind='road')
+order = list(net['pieces'])
+lines = ['''/**
+ * Mt. Zion Memorial Park (Rosales) — Level 1 road & pathwalk network.
+ *
+ * GENERATED by scripts/site-plan/build_site_plan.py — do not edit by hand.
+ * Units: 1000x800 site-plan SVG space (x right, y down). Convert with svgToLeaflet().
+ *
+ * Topology guarantees (checked in scripts/smoke.test.mjs):
+ *  - every road end is a shared corner, a tee snapped onto another road's centerline, or a free end
+ *  - road surfaces are partitioned: no two roads overlap
+ *  - pathwalks are cut by road surfaces and never overlap them
+ */
+
+export type SitePoint = [number, number]
+export type SiteRing = SitePoint[]
+/** Exterior ring first, then holes. */
+export type SitePolygon = SiteRing[]
+
+export interface ParkRoad {
+  id: string
+  name: string
+  /** Right-of-way width from the official sectional maps, when stated. */
+  rowMeters: number | null
+  kind: 'highway' | 'road'
+  /** Snapped centerline (full length, through junctions). */
+  axis: SitePoint[]
+  /** This road's share of the asphalt; never overlaps another road's surface. */
+  surface: SitePolygon[]
+  /** Centerline pieces, stopped at the edges of crossing roads (CAD style). */
+  centerlines: SitePoint[][]
+}
+
+export interface ParkJunction {
+  road: string
+  end: 'start' | 'end'
+  /** Road id, 'road:<id>' / 'path:<id>' for pathwalks, 'pad' or 'property-line'. */
+  target: string
+  type: 'corner' | 'tee' | 'path'
+  point: SitePoint
+}
+
+export const PARK_ROADS: ParkRoad[] = [''']
+for rid in order:
+    m = road_meta[rid]
+    axis = net['axes'][rid]
+    cls = net['centerlines'].get(rid, [])
+    lines.append(f'''  {{
+    id: '{rid}',
+    name: '{m['name']}',
+    rowMeters: {m['row'] if m.get('row') else 'null'},
+    kind: '{m.get('kind', 'road')}',
+    axis: {ts_line(axis)},
+    surface: {ts_polys(COV[('road', rid)])},
+    centerlines: [{', '.join(ts_line(c) for c in cls) if m.get('kind') != 'highway' else ''}],
+  }},''')
+lines.append(']\n')
+hw = LineString([T(*c) for c in net['axes']['macarthur'].coords])
+lab = substring(hw, 0.40, 0.90, normalized=True)
+a, b = hw.project(Point(lab.coords[0])), hw.project(Point(lab.coords[-1]))
+dash_segs = [substring(hw, 0, a), substring(hw, b, hw.length)]
+lines.append('/** Highway lane-divider dashes (gap left for the road name). */\nexport const PARK_HIGHWAY_DASHES: SitePoint[][] = [' + ', '.join(
+    '[' + ', '.join(f'[{f(x)}, {f(y)}]' for x, y in s.simplify(0.1).coords) + ']' for s in dash_segs) + ']\n')
+lines.append(f'''/** Union of all internal road surfaces — drawn once as the asphalt outline (no seams at junctions). */
+export const PARK_STREET_OUTLINE: SitePolygon[] = {ts_polys(shapely.set_precision(tg(net['streets']), 0.1))}
+''')
+lines.append(f'''/** Pathwalks (2–3 m) incl. the roundabout walkways, already cut away from road surfaces. */
+export const PARK_PATHWALK_SURFACE: SitePolygon[] = {ts_polys(COV[('paths',)])}
+''')
+lines.append('export const PARK_PATHWALK_AXES: Array<{ id: string; axis: SitePoint[] }> = [\n' + ''.join(
+    f"  {{ id: '{p['id']}', axis: {ts_line(p['axis'])} }},\n" for p in net['paths'].values()) + ']\n')
+lines.append('export const PARK_JUNCTIONS: ParkJunction[] = [\n' + ''.join(
+    f"  {{ road: '{j['road']}', end: '{j['end']}', target: '{j['target']}', type: '{j['type']}', point: [{f(T(*j['point'])[0])}, {f(T(*j['point'])[1])}] }},\n"
+    for j in net['junctions']) + ']\n')
+open(ROOT / 'src/data/parkNetwork.ts', 'w').write('\n'.join(lines))
+assert '`' not in BASE + ANNOT and '${' not in BASE + ANNOT
+open(ROOT / 'src/data/parkSitePlanArt.ts', 'w').write('''/**
+ * Mt. Zion Memorial Park (Rosales) — Level 1 site-plan artwork (1000x800 SVG space).
+ *
+ * GENERATED by scripts/site-plan/build_site_plan.py — do not edit by hand.
+ * BASE sits under the vector road network; LABELS (road names, roundabout ring) sit above it.
+ */
+
+function toDataUri(svg: string): string {
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
+}
+
+const SITE_PLAN_BASE_SVG = `
+''' + BASE + '''
+`.trim()
+
+const SITE_PLAN_LABELS_SVG = `
+''' + ANNOT + '''
+`.trim()
+
+export const SITE_PLAN_BASE_URI = toDataUri(SITE_PLAN_BASE_SVG)
+export const SITE_PLAN_LABELS_URI = toDataUri(SITE_PLAN_LABELS_SVG)
+''')
+
+# ------------------------------------------------------------ sections + landmarks
+out = {}
+for sid, g0 in sec_s.items():
+    g = biggest(COV[('sec', sid)])
+    lp = polylabel(g, tolerance=0.3)
+    pts = list(g.exterior.coords)[:-1]
+    out[sid] = dict(points=[[round(x, 1), round(y, 1)] for x, y in pts], label=[round(lp.x, 1), round(lp.y, 1)])
+rp = polylabel(res_s, tolerance=0.5)
+out['_landmarks'] = {'reserve': [round(rp.x, 1), round(rp.y, 1)]}
+
+# Label placement tweaks: roundabout quadrants sit on their bisectors; Memory Lawns 1/5 nudged apart.
+hub = T(*G.HUB)
+inner_r = (G.CIRCLE_R - G.CIRCLE_W / 2) * S
+spoke = {k: math.atan2(T(*v)[1] - hub[1], T(*v)[0] - hub[0]) for k, v in G.SPOKES.items()}
+def bis(a, b, k=0.66):
+    x = math.cos(spoke[a]) + math.cos(spoke[b]); y = math.sin(spoke[a]) + math.sin(spoke[b]); n = math.hypot(x, y)
+    return [round(hub[0] + x / n * inner_r * k, 1), round(hub[1] + y / n * inner_r * k, 1)]
+out['eternal-lawns-2-east']['label'] = bis('W', 'N')
+out['eternal-lawns-3']['label'] = bis('N', 'E')
+out['eternal-lawns-4']['label'] = bis('E', 'S')
+out['eternal-lawns-2-west']['label'] = bis('S', 'W')
+out['memory-lawns-1']['label'] = [round(v, 1) for v in T(432, 668)]
+out['memory-lawns-5']['label'] = [round(v, 1) for v in T(604, 598)]
+
+p = ROOT / 'src/data/sections.ts'
+src = p.read_text()
+for sid, v in out.items():
+    if sid.startswith('_'):
+        continue
+    start = src.index(f"id: '{sid}'")
+    a = src.index('overviewPolygonCoords: poly([', start)
+    b = src.index('labelPosition: svgToLeaflet(', a)
+    c = src.index('\n', b)
+    pts = '\n'.join(f'      [{x}, {y}],' for x, y in v['points'])
+    lx, ly = v['label']
+    src = src[:a] + f'overviewPolygonCoords: poly([\n{pts}\n    ]),\n    labelPosition: svgToLeaflet({lx}, {ly}),' + src[c:]
+p.write_text(src)
+print('reserve label (LANDMARK_MARKERS lm-reserve):', out['_landmarks']['reserve'])

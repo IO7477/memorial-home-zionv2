@@ -2,6 +2,9 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { featureCollection, polygon } from '@turf/helpers'
+import intersect from '@turf/intersect'
+import kinks from '@turf/kinks'
 import { rolldown } from 'rolldown'
 
 process.env.MHZ_TEST_MODE = '1'
@@ -15,6 +18,12 @@ async function loadBundledAppModules() {
       path.join(srcDir, 'features/map/geometry.ts'),
     )};
     export { SEED_SECTIONS } from ${JSON.stringify(path.join(srcDir, 'data/sections.ts'))};
+    export {
+      PARK_JUNCTIONS,
+      PARK_PATHWALK_AXES,
+      PARK_PATHWALK_SURFACE,
+      PARK_ROADS,
+    } from ${JSON.stringify(path.join(srcDir, 'data/parkNetwork.ts'))};
     export {
       SEED_BLOCKS,
       SEED_DECEASED,
@@ -257,4 +266,124 @@ test('resetDemoData restores complete 12-section 7547-lot production baseline wi
   assert.equal(deceased.length, 0)
   assert.equal(inquiries.length, 0)
   assert.equal(payments.length, 0)
+})
+
+// ---------------------------------------------------------------- Level 1 road network topology
+
+function closeRing(ring) {
+  const [first] = ring
+  const last = ring[ring.length - 1]
+  return first[0] === last[0] && first[1] === last[1] ? ring : [...ring, first]
+}
+
+function toTurfPolygons(sitePolygons) {
+  return sitePolygons.map((rings) => polygon(rings.map(closeRing)))
+}
+
+function ringArea(ring) {
+  let sum = 0
+  for (let i = 0; i < ring.length - 1; i++) {
+    sum += ring[i][0] * ring[i + 1][1] - ring[i + 1][0] * ring[i][1]
+  }
+  return Math.abs(sum) / 2
+}
+
+/** Planar area of the overlap between two lists of polygons (site-plan units², not geodesic). */
+function overlapArea(a, b) {
+  let total = 0
+  for (const pa of a) {
+    for (const pb of b) {
+      const hit = intersect(featureCollection([pa, pb]))
+      if (!hit) continue
+      const geom = hit.geometry
+      const polys = geom.type === 'Polygon' ? [geom.coordinates] : geom.coordinates
+      for (const rings of polys) {
+        total += ringArea(rings[0]) - rings.slice(1).reduce((acc, hole) => acc + ringArea(hole), 0)
+      }
+    }
+  }
+  return total
+}
+
+function distanceToPolyline([px, py], line) {
+  let best = Infinity
+  for (let i = 0; i < line.length - 1; i++) {
+    const [ax, ay] = line[i]
+    const [bx, by] = line[i + 1]
+    const dx = bx - ax
+    const dy = by - ay
+    const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1)))
+    best = Math.min(best, Math.hypot(px - (ax + t * dx), py - (ay + t * dy)))
+  }
+  return best
+}
+
+const OVERLAP_EPSILON = 0.05 // site-plan units² (1 unit ≈ 0.4 m)
+
+test('park road surfaces are partitioned: no two roads overlap', () => {
+  const roads = app.PARK_ROADS.map((road) => ({ id: road.id, polys: toTurfPolygons(road.surface) }))
+  assert.ok(roads.length >= 13)
+  for (let i = 0; i < roads.length; i++) {
+    for (let j = i + 1; j < roads.length; j++) {
+      const area = overlapArea(roads[i].polys, roads[j].polys)
+      assert.ok(area < OVERLAP_EPSILON, `${roads[i].id} overlaps ${roads[j].id} by ${area.toFixed(3)}`)
+    }
+  }
+})
+
+test('pathwalks never overlap road surfaces', () => {
+  const paths = toTurfPolygons(app.PARK_PATHWALK_SURFACE)
+  for (const road of app.PARK_ROADS) {
+    const area = overlapArea(paths, toTurfPolygons(road.surface))
+    assert.ok(area < OVERLAP_EPSILON, `pathwalks overlap ${road.id} by ${area.toFixed(3)}`)
+  }
+})
+
+test('section outlines on the overview never overlap roads or pathwalks', () => {
+  const blockers = [
+    ...app.PARK_ROADS.flatMap((road) => toTurfPolygons(road.surface)),
+    ...toTurfPolygons(app.PARK_PATHWALK_SURFACE),
+  ]
+  for (const section of app.SEED_SECTIONS) {
+    // overviewPolygonCoords are Leaflet [y, x] with y up; site plan is [x, y] with y down
+    const ring = section.overviewPolygonCoords.map(([lat, lng]) => [lng, 800 - lat])
+    const area = overlapArea([polygon([closeRing(ring)])], blockers)
+    assert.ok(area < OVERLAP_EPSILON, `${section.id} overlaps the road network by ${area.toFixed(3)}`)
+  }
+})
+
+test('road and pathwalk surfaces have no self-intersections', () => {
+  const all = [
+    ...app.PARK_ROADS.flatMap((road) => toTurfPolygons(road.surface).map((p) => [road.id, p])),
+    ...toTurfPolygons(app.PARK_PATHWALK_SURFACE).map((p) => ['pathwalks', p]),
+  ]
+  for (const [id, poly] of all) {
+    assert.equal(kinks(poly).features.length, 0, `${id} has a self-intersecting ring`)
+  }
+})
+
+test('every road/path end is snapped: tees sit on the target centerline, corners share a point', () => {
+  const axisById = new Map(app.PARK_ROADS.map((road) => [road.id, road.axis]))
+  const pathAxisById = new Map(app.PARK_PATHWALK_AXES.map((p) => [p.id, p.axis]))
+  const endOf = (axis, end) => (end === 'start' ? axis[0] : axis[axis.length - 1])
+
+  for (const j of app.PARK_JUNCTIONS) {
+    if (j.type === 'corner') {
+      const own = endOf(axisById.get(j.road), j.end)
+      assert.ok(Math.hypot(own[0] - j.point[0], own[1] - j.point[1]) < 0.15, `${j.road} corner drifted`)
+      continue
+    }
+    const targetId = j.target.replace(/^(road|path):/, '')
+    const target = axisById.get(targetId) ?? pathAxisById.get(targetId)
+    if (!target) continue // pads / property line are artwork, not network data
+    assert.ok(
+      distanceToPolyline(j.point, target) < 0.15,
+      `${j.road} ${j.end} is ${distanceToPolyline(j.point, target).toFixed(2)} off ${targetId}`,
+    )
+  }
+  // every internal road except the highway and the free perimeter ends is connected at both ends
+  const connected = new Set(app.PARK_JUNCTIONS.map((j) => `${j.road}:${j.end}`))
+  for (const id of ['carnation', 'hydrangea', 'calla', 'rose', 'gardenia', 'tulip', 'access-ml4-ml6']) {
+    assert.ok(connected.has(`${id}:start`) && connected.has(`${id}:end`), `${id} has a dangling end`)
+  }
 })

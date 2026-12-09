@@ -26,6 +26,9 @@
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
+    "@turf/helpers": "^7.5.1",
+    "@turf/intersect": "^7.5.1",
+    "@turf/kinks": "^7.5.1",
     "@types/leaflet": "^1.9.23",
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
