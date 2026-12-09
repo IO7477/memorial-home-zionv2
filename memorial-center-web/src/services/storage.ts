@@ -29,11 +29,24 @@ export const STORAGE_KEYS = {
 
 export type StorageKey = (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS]
 
+const memoryStore = new Map<StorageKey, string>()
+
+function hasBrowserStorage(): boolean {
+  return typeof window !== 'undefined' && Boolean(window.localStorage)
+}
+
 function cloneData<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T
 }
 
 export function simulateLatency(minMs = 150, maxMs = 250): Promise<void> {
+  const testMode =
+    typeof globalThis !== 'undefined' &&
+    (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env
+      ?.MHZ_TEST_MODE === '1'
+  if (testMode) {
+    return Promise.resolve()
+  }
   const delay = Math.floor(Math.random() * (maxMs - minMs + 1)) + minMs
   return new Promise((resolve) => {
     setTimeout(resolve, delay)
@@ -66,7 +79,12 @@ function getSeedForKey(key: StorageKey): unknown {
 }
 
 export function ensureSeeded(): void {
-  if (typeof window === 'undefined' || !window.localStorage) {
+  if (!hasBrowserStorage()) {
+    for (const key of Object.values(STORAGE_KEYS)) {
+      if (!memoryStore.has(key)) {
+        memoryStore.set(key, JSON.stringify(getSeedForKey(key)))
+      }
+    }
     return
   }
 
@@ -79,8 +97,14 @@ export function ensureSeeded(): void {
 
 export function readStorage<T>(key: StorageKey): T {
   ensureSeeded()
-  if (typeof window === 'undefined' || !window.localStorage) {
-    return getSeedForKey(key) as T
+  if (!hasBrowserStorage()) {
+    const rawMem = memoryStore.get(key)
+    if (rawMem === undefined) {
+      const fallback = getSeedForKey(key) as T
+      memoryStore.set(key, JSON.stringify(fallback))
+      return fallback
+    }
+    return JSON.parse(rawMem) as T
   }
 
   const raw = window.localStorage.getItem(key)
@@ -100,10 +124,12 @@ export function readStorage<T>(key: StorageKey): T {
 }
 
 export function writeStorage<T>(key: StorageKey, value: T): void {
-  if (typeof window === 'undefined' || !window.localStorage) {
+  const serialized = JSON.stringify(value)
+  if (!hasBrowserStorage()) {
+    memoryStore.set(key, serialized)
     return
   }
-  window.localStorage.setItem(key, JSON.stringify(value))
+  window.localStorage.setItem(key, serialized)
 }
 
 export function generateId(prefix: string): string {
@@ -116,9 +142,15 @@ export function generateId(prefix: string): string {
 
 export async function resetDemoData(): Promise<void> {
   await simulateLatency()
-  if (typeof window !== 'undefined' && window.localStorage) {
+  if (!hasBrowserStorage()) {
+    memoryStore.clear()
     for (const key of Object.values(STORAGE_KEYS)) {
-      window.localStorage.setItem(key, JSON.stringify(getSeedForKey(key)))
+      memoryStore.set(key, JSON.stringify(getSeedForKey(key)))
     }
+    return
+  }
+
+  for (const key of Object.values(STORAGE_KEYS)) {
+    window.localStorage.setItem(key, JSON.stringify(getSeedForKey(key)))
   }
 }

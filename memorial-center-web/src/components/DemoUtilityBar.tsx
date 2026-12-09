@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Crosshair, RotateCcw, UserCog } from 'lucide-react'
+import { ChevronDown, ChevronUp, Crosshair, RotateCcw, UserCog } from 'lucide-react'
+import { useState } from 'react'
 import { useLocation, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../features/auth/authContext'
 import { resetDemoData } from '../services/storage'
@@ -10,6 +11,12 @@ export function DemoUtilityBar() {
   const queryClient = useQueryClient()
   const { pathname } = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
+
+  const [isExpanded, setIsExpanded] = useState<boolean>(() =>
+    typeof window !== 'undefined'
+      ? !window.matchMedia('(max-width: 639px)').matches
+      : true,
+  )
 
   const isOnSectionMap =
     (pathname === '/map' || pathname === '/staff/map') && Boolean(searchParams.get('section'))
@@ -37,10 +44,53 @@ export function DemoUtilityBar() {
     setSearchParams(next)
   }
 
+  if (!isExpanded) {
+    return (
+      <aside
+        aria-label="Demo Utility Controls"
+        className="fixed bottom-3 right-3 z-[900]"
+      >
+        <button
+          type="button"
+          onClick={() => setIsExpanded(true)}
+          aria-expanded={false}
+          aria-label="Expand demo utility controls"
+          className="inline-flex items-center gap-2 rounded-full border px-3 py-2 shadow-md transition-colors cursor-pointer"
+          style={{
+            backgroundColor: 'var(--color-surface-card)',
+            borderColor: 'var(--color-border-subtle)',
+            color: 'var(--color-ink-primary)',
+          }}
+        >
+          <UserCog
+            className="h-4 w-4 shrink-0"
+            style={{ color: 'var(--color-brand-primary)' }}
+            aria-hidden="true"
+          />
+          <span
+            className="rounded px-1.5 py-0.5 text-[11px] font-semibold"
+            style={{
+              backgroundColor: 'var(--color-brand-accent-soft)',
+              color: 'var(--color-ink-primary)',
+              fontFamily: 'var(--font-mono)',
+            }}
+          >
+            {user?.role ?? 'Signed Out'}
+          </span>
+          <ChevronUp
+            className="h-3.5 w-3.5 shrink-0"
+            style={{ color: 'var(--color-ink-secondary)' }}
+            aria-hidden="true"
+          />
+        </button>
+      </aside>
+    )
+  }
+
   return (
     <aside
       aria-label="Demo Utility Controls"
-      className="fixed bottom-4 right-4 z-50 flex flex-wrap items-center gap-2.5 rounded-xl border px-3.5 py-2.5 shadow-md"
+      className="fixed bottom-3 right-3 z-[900] max-w-[calc(100vw-1.5rem)] flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2.5 shadow-md"
       style={{
         backgroundColor: 'var(--color-surface-card)',
         borderColor: 'var(--color-border-subtle)',
@@ -127,6 +177,21 @@ export function DemoUtilityBar() {
       >
         <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
         <span>{resetMutation.isPending ? 'Resetting…' : 'Reset Demo Data'}</span>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => setIsExpanded(false)}
+        aria-expanded
+        aria-label="Collapse demo utility controls"
+        className="inline-flex h-7 w-7 items-center justify-center rounded-md border cursor-pointer"
+        style={{
+          backgroundColor: 'var(--color-surface-canvas)',
+          borderColor: 'var(--color-border-subtle)',
+          color: 'var(--color-ink-secondary)',
+        }}
+      >
+        <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
       </button>
     </aside>
   )

@@ -88,15 +88,21 @@ export function LotInspectorDrawer({
         ref={panelRef}
         role="dialog"
         aria-label={`Lot ${lot.code} details`}
-        className="fixed z-[1200] flex flex-col border shadow-xl inset-x-0 bottom-0 max-h-[80vh] rounded-t-2xl md:inset-y-0 md:left-auto md:right-0 md:top-0 md:bottom-0 md:max-h-none md:w-[380px] md:rounded-none md:border-l"
+        className="fixed z-[1200] flex flex-col border shadow-xl inset-x-0 bottom-0 max-h-[85vh] rounded-t-2xl md:inset-y-0 md:left-auto md:right-0 md:top-0 md:bottom-0 md:max-h-none md:w-[380px] md:rounded-none md:border-l"
       style={{
         backgroundColor: 'var(--color-surface-card)',
         borderColor: 'var(--color-border-subtle)',
         color: 'var(--color-ink-primary)',
       }}
     >
+      <div className="flex justify-center pt-2.5 pb-1 md:hidden" aria-hidden="true">
+        <span
+          className="h-1 w-10 rounded-full"
+          style={{ backgroundColor: 'var(--color-border-subtle)' }}
+        />
+      </div>
       <div
-        className="flex items-start justify-between gap-3 border-b px-5 py-4"
+        className="flex shrink-0 items-start justify-between gap-3 border-b px-5 py-3.5 sm:py-4"
         style={{ borderColor: 'var(--color-border-subtle)' }}
       >
         <div>
@@ -177,7 +183,8 @@ export function LotInspectorDrawer({
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+      <div className="flex-1 overflow-y-auto">
+        <div className="px-5 py-4 space-y-4">
         <div
           data-inspector-row
           className="rounded-xl border p-4"
@@ -283,19 +290,20 @@ export function LotInspectorDrawer({
             </p>
           </div>
         )}
-      </div>
-
-      {footerSlot && (
-        <div
-          className="border-t px-5 py-4"
-          style={{
-            borderColor: 'var(--color-border-subtle)',
-            backgroundColor: 'var(--color-surface-canvas)',
-          }}
-        >
-          {footerSlot}
         </div>
-      )}
+
+        {footerSlot && (
+          <div
+            className="border-t px-5 py-4 pb-6"
+            style={{
+              borderColor: 'var(--color-border-subtle)',
+              backgroundColor: 'var(--color-surface-canvas)',
+            }}
+          >
+            {footerSlot}
+          </div>
+        )}
+      </div>
       </aside>
     </>,
     document.body,

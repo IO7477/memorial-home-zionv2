@@ -194,7 +194,7 @@ export function AppShellStaff() {
         </div>
       </aside>
 
-      <main className="flex-1 p-6 overflow-x-auto">
+      <main className="flex-1 p-6 pb-20 overflow-x-auto">
         <Outlet />
       </main>
     </div>

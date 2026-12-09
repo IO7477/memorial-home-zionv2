@@ -1,0 +1,219 @@
+# Memorial Home Zion — Backend Integration & REST API Contract
+
+This document defines the canonical data models, REST endpoints, transactional invariants, and role-based permissions required to replace the frontend mock persistence layer with a live backend API.
+
+---
+
+## 1. Frontend Service-Layer Swap Guide
+
+All UI components and hooks consume data exclusively through **TanStack Query** and async service modules in `memorial-center-web/src/services/`. No UI file touches `localStorage` directly.
+
+To connect a production REST backend (with **zero changes to React components or pages**):
+1. Create a shared HTTP client (e.g., `src/services/httpClient.ts`) configured with `VITE_API_BASE_URL` and auth credentials/headers.
+2. Replace the mock storage calls in the **7 service modules** below with HTTP requests matching Section 3:
+   - `src/services/sectionService.ts`
+   - `src/services/lotService.ts`
+   - `src/services/deceasedService.ts`
+   - `src/services/inquiryService.ts`
+   - `src/services/paymentService.ts`
+   - `src/services/servicePackageService.ts`
+   - `src/services/authService.ts`
+3. Remove `src/services/storage.ts` (and remove the `Reset Demo Data` call in `DemoUtilityBar.tsx` if retiring demo utilities for production).
+
+---
+
+## 2. Canonical Entities & Zod Schemas
+
+Source of truth: `memorial-center-web/src/types/schemas.ts`.
+
+### Enums & Shared Primitives
+- `UserRole`: `'Admin' | 'Manager' | 'Sales Agent' | 'Cashier' | 'Customer'`
+- `LotStatus`: `'Available' | 'Reserved' | 'Sold' | 'Occupied' | 'Maintenance'`
+- `LotType`: `'Lawn Lot' | 'Garden Lot' | 'Family Estate' | 'Columbarium Niche'`
+- `LotTier`: `'Regular' | 'Premium' | 'Special Premium'`
+- `SectionCategory`: `'Lawn' | 'Family Estate'`
+- `InquiryStatus`: `'Pending' | 'Approved - Awaiting Payment' | 'Completed' | 'Released'`
+- `InquiryType`: `'Inquiry' | 'Hold Request'`
+- `PaymentMethod`: `'Cash' | 'Bank Transfer' | 'Check'`
+- `CoordinatePair`: `[number, number]` (`[y, x]` in Leaflet `CRS.Simple` space)
+
+### `ParkSection`
+| Field | Type | Notes |
+|---|---|---|
+| `id` | `string` | Slug ID (e.g., `memory-lawns-1`) |
+| `name` | `string` | Display name (e.g., `Memory Lawns 1`) |
+| `pageRef` | `string` | Blueprint page (e.g., `Page 01`) |
+| `category` | `SectionCategory` | `'Lawn' \| 'Family Estate'` |
+| `isDigitized` | `boolean` | Interactive in Level 2 when `true` |
+| `overviewPolygonCoords` | `CoordinatePair[]` | Min 3 points in `[0,0]..[800,1000]` overview space |
+| `labelPosition` | `CoordinatePair` | Overview label anchor |
+| `blueprintImageUrl` | `string \| undefined` | Optional blueprint asset path |
+| `bounds` | `[CoordinatePair, CoordinatePair]` | Exact aspect-ratio bounds for Level 2 |
+| `neighbors` | `{ label: string; targetSectionId: string; position: CoordinatePair }[]` | Adjacent section links |
+
+### `LotBlock`
+| Field | Type | Notes |
+|---|---|---|
+| `id` | `string` | Block identifier |
+| `sectionId` | `string` | Foreign key to `ParkSection.id` |
+| `blockCode` | `string` | e.g., `L0001`, `E0001` |
+| `gridRows` | `number` | Positive integer (`1`, `2`, or `3`) |
+| `gridCols` | `number` | Positive integer (`10` for lawns, `6` for estates) |
+| `cornerCoords` | `[CoordinatePair, CoordinatePair, CoordinatePair, CoordinatePair]` | `[TL, TR, BR, BL]` |
+| `activeSlots` | `string[]` | Active slot letters (e.g., `['A'..'T']`) |
+| `defaultType` | `LotType` | Default lot classification |
+| `defaultTier` | `LotTier` | Default pricing tier |
+| `defaultPrice` | `number` | Non-negative PHP amount |
+| `dimensions` | `string` | e.g., `1.0m × 2.5m` |
+| `slotOverrides` | `Record<string, { tier?: LotTier; hasTree?: boolean; status?: LotStatus; price?: number }>` | Optional per-slot overrides |
+
+### `Lot`
+| Field | Type | Notes |
+|---|---|---|
+| `id` | `string` | e.g., `lot-memory-lawns-1-l0001-a` |
+| `code` | `string` | `${blockCode}-${slotLetter}` (e.g., `L0001-A`) |
+| `sectionId` | `string` | Foreign key to `ParkSection.id` |
+| `section` | `string` | Section display name |
+| `block` | `string` | Display label (`Block L0001`) |
+| `blockCode` | `string` | Short code (`L0001`) |
+| `slotLetter` | `string` | Slot letter (`A`–`T`) |
+| `type` | `LotType` | Classification |
+| `tier` | `LotTier` | Pricing tier |
+| `hasTree` | `boolean` | Tree landmark indicator |
+| `status` | `LotStatus` | Current lifecycle state |
+| `price` | `number` | Non-negative PHP price |
+| `dimensions` | `string` | Plot dimensions |
+| `polygonCoords` | `CoordinatePair[]` | 4-point subdivided polygon |
+| `notes` | `string \| undefined` | **Staff-only** internal notes (omit for `Customer` / public) |
+
+### `DeceasedRecord`
+| Field | Type | Notes |
+|---|---|---|
+| `id` | `string` | Unique identifier |
+| `fullName` | `string` | Public deceased name |
+| `birthDate` | `string` | `YYYY-MM-DD` |
+| `deathDate` | `string` | `YYYY-MM-DD` |
+| `intermentDate` | `string` | `YYYY-MM-DD` |
+| `lotId` | `string` | Foreign key to `Lot.id` |
+| `section` | `string` | Denormalized section name |
+| `lotCode` | `string` | Denormalized lot code |
+
+### `Inquiry`
+| Field | Type | Notes |
+|---|---|---|
+| `id` | `string` | Reference ID returned to customer |
+| `lotId` | `string` | Foreign key to `Lot.id` |
+| `lotCode` | `string` | Denormalized lot code |
+| `customerName` | `string` | Min 2 chars |
+| `customerEmail` | `string` | Valid email |
+| `customerPhone` | `string` | Min 7 chars |
+| `type` | `InquiryType` | `'Inquiry' \| 'Hold Request'` |
+| `status` | `InquiryStatus` | Defaults to `'Pending'` on creation |
+| `notes` | `string` | Max 500 chars |
+| `createdAt` | `string` | ISO 8601 timestamp |
+
+### `PaymentRecord`
+| Field | Type | Notes |
+|---|---|---|
+| `id` | `string` | Unique identifier |
+| `inquiryId` | `string` | Foreign key to `Inquiry.id` |
+| `lotId` | `string` | Foreign key to `Lot.id` |
+| `lotCode` | `string` | Denormalized lot code |
+| `amount` | `number` | Positive PHP amount |
+| `method` | `PaymentMethod` | `'Cash' \| 'Bank Transfer' \| 'Check'` |
+| `receiptNumber` | `string` | e.g., `MHZ-2026-0001` |
+| `recordedBy` | `string` | Staff user name / ID |
+| `createdAt` | `string` | ISO 8601 timestamp |
+
+### `ServicePackage`
+| Field | Type | Notes |
+|---|---|---|
+| `id` | `string` | Unique identifier |
+| `name` | `string` | Package title |
+| `category` | `string` | Category label |
+| `price` | `number` | Non-negative PHP price |
+| `description` | `string` | Public summary |
+| `inclusions` | `string[]` | Non-empty checklist |
+
+### `User`
+| Field | Type | Notes |
+|---|---|---|
+| `id` | `string` | Unique user ID |
+| `name` | `string` | Full name |
+| `email` | `string` | Email address |
+| `role` | `UserRole` | RBAC role |
+
+---
+
+## 3. REST Endpoint Mapping
+
+Base path suggestion: `/api/v1`. All responses return JSON; errors return `{ "message": string, "code"?: string }`.
+
+### Sections (`src/services/sectionService.ts`)
+| Service Method | HTTP & Path | Request | Response | Auth / Roles |
+|---|---|---|---|---|
+| `sectionService.getAll()` | `GET /api/v1/sections` | — | `ParkSection[]` | Public |
+| `sectionService.getById(id)` | `GET /api/v1/sections/:id` | — | `ParkSection` (`404` if missing) | Public |
+
+### Lots (`src/services/lotService.ts`)
+| Service Method | HTTP & Path | Request | Response | Auth / Roles |
+|---|---|---|---|---|
+| `lotService.getAll()` | `GET /api/v1/lots` | — | `Lot[]` | Public (redact `notes` for non-staff) |
+| `lotService.getBySection(sectionId)` | `GET /api/v1/lots?sectionId=:sectionId` | — | `Lot[]` | Public (redact `notes` for non-staff) |
+| `lotService.getById(id)` | `GET /api/v1/lots/:id` | — | `Lot` | Public (redact `notes` for non-staff) |
+| `lotService.update(id, patch)` | `PATCH /api/v1/lots/:id` | `Partial<Omit<Lot, 'id'>>` | Updated `Lot` | `Admin`, `Manager`, `Sales Agent` (map edits); `Admin`, `Manager` (registry edits) |
+
+### Deceased Records (`src/services/deceasedService.ts`)
+| Service Method | HTTP & Path | Request | Response | Auth / Roles |
+|---|---|---|---|---|
+| `deceasedService.getAll()` | `GET /api/v1/deceased` | — | `DeceasedRecord[]` | Public |
+| `deceasedService.create(data)` | `POST /api/v1/deceased` | `Omit<DeceasedRecord, 'id'>` | Created `DeceasedRecord` (`201`) | `Admin`, `Manager` |
+| `deceasedService.update(id, patch)` | `PATCH /api/v1/deceased/:id` | `Partial<Omit<DeceasedRecord, 'id'>>` | Updated `DeceasedRecord` | `Admin`, `Manager` |
+| `deceasedService.remove(id)` | `DELETE /api/v1/deceased/:id` | — | `204 No Content` | `Admin`, `Manager` |
+
+**Transactional Rule**: `POST /api/v1/deceased` and `PATCH /api/v1/deceased/:id` MUST atomically update the target `Lot.status` to `'Occupied'`.
+
+### Inquiries (`src/services/inquiryService.ts`)
+| Service Method | HTTP & Path | Request | Response | Auth / Roles |
+|---|---|---|---|---|
+| `inquiryService.getAll()` | `GET /api/v1/inquiries` | — | `Inquiry[]` | `Admin`, `Manager`, `Sales Agent`, `Cashier` |
+| `inquiryService.create(data)` | `POST /api/v1/inquiries` | `Omit<Inquiry, 'id' \| 'status' \| 'createdAt'>` | Created `Inquiry` (`201`, `status: 'Pending'`) | Public / `Customer` |
+| `inquiryService.updateStatus(id, status)` | `PATCH /api/v1/inquiries/:id/status` | `{ status: InquiryStatus }` | Updated `Inquiry` | `Admin`, `Manager`, `Sales Agent` |
+
+**Transactional Rules**:
+- On `POST /api/v1/inquiries` with `type === 'Hold Request'`, verify the lot is `'Available'` and atomically set `Lot.status = 'Reserved'`.
+- On `PATCH /api/v1/inquiries/:id/status` with `status === 'Released'`, atomically reset the linked `Lot.status = 'Available'`.
+
+### Payments (`src/services/paymentService.ts`)
+| Service Method | HTTP & Path | Request | Response | Auth / Roles |
+|---|---|---|---|---|
+| `paymentService.getAll()` | `GET /api/v1/payments` | — | `PaymentRecord[]` | `Admin`, `Manager`, `Cashier` |
+| `paymentService.recordPayment(data)` | `POST /api/v1/payments` | `{ inquiryId, lotId, lotCode, amount, method, receiptNumber?, recordedBy }` | Created `PaymentRecord` (`201`) | `Admin`, `Manager`, `Cashier` |
+
+**Transactional Rule**: `POST /api/v1/payments` MUST atomically insert the `PaymentRecord`, set `Inquiry.status = 'Completed'`, and set `Lot.status = 'Sold'`.
+
+### Service Packages (`src/services/servicePackageService.ts`)
+| Service Method | HTTP & Path | Request | Response | Auth / Roles |
+|---|---|---|---|---|
+| `servicePackageService.getAll()` | `GET /api/v1/service-packages` | — | `ServicePackage[]` | Public |
+
+### Authentication (`src/services/authService.ts`)
+| Service Method | HTTP & Path | Request | Response | Notes |
+|---|---|---|---|---|
+| `authService.getCurrentUser()` | `GET /api/v1/auth/me` | — | `User \| null` | Returns `null` (`401` handled gracefully) when signed out |
+| `authService.loginAsDemoRole(role)` | `POST /api/v1/auth/login` | `{ email, password }` (prod) | `User` | Replace demo role picker with credential login in production |
+| `authService.switchRole(role)` | `POST /api/v1/auth/switch-role` | `{ role }` | `User` | Demo/staging only; remove in production |
+| `authService.logout()` | `POST /api/v1/auth/logout` | — | `204 No Content` | Clears session cookie/token |
+
+---
+
+## 4. Privacy & Security Rules
+
+1. **Public / Customer Redaction**:
+   - Never return `Lot.notes`, `Inquiry` records (`customerEmail`, `customerPhone`), or `PaymentRecord` data to unauthenticated or `Customer` callers.
+   - Customer Deceased Locator (`GET /api/v1/deceased`) exposes only `fullName`, `birthDate`, `deathDate`, `intermentDate`, `lotId`, `section`, and `lotCode`.
+2. **Portal Route Permission Matrix**:
+   - `Admin`, `Manager`: All routes (`/staff`, `/staff/map`, `/staff/inquiries`, `/staff/payments`, `/staff/lots`, `/staff/deceased`).
+   - `Sales Agent`: `/staff`, `/staff/map` (edit), `/staff/inquiries`.
+   - `Cashier`: `/staff`, `/staff/map` (read-only), `/staff/payments`.
+   - `Customer` / Unauthenticated: `/`, `/locator`, `/map` only.

@@ -11,7 +11,11 @@ interface MapLegendProps {
 }
 
 export function MapLegend({ mode }: MapLegendProps) {
-  const [isOpen, setIsOpen] = useState(true)
+  const [isOpen, setIsOpen] = useState<boolean>(() =>
+    typeof window !== 'undefined'
+      ? !window.matchMedia('(max-width: 639px)').matches
+      : true,
+  )
   const items = mode === 'customer' ? CUSTOMER_LEGEND_ITEMS : STAFF_LEGEND_ITEMS
 
   return (

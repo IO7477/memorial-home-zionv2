@@ -76,15 +76,9 @@ function DeceasedModalForm({
         section: targetLot.section,
       }
 
-      const saved = initialRecord
-        ? await deceasedService.update(initialRecord.id, payload)
-        : await deceasedService.create(payload)
-
-      if (targetLot.status !== 'Occupied') {
-        await lotService.update(targetLot.id, { status: 'Occupied' })
-      }
-
-      return saved
+      return isEditing
+        ? deceasedService.update(initialRecord!.id, payload)
+        : deceasedService.create(payload)
     },
     onSuccess: async (saved) => {
       await Promise.all([

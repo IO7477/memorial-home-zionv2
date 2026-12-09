@@ -2,6 +2,7 @@ import type {
   CreateDeceasedInput,
   DeceasedPatch,
   DeceasedRecord,
+  Lot,
 } from '../types/schemas'
 import {
   generateId,
@@ -10,6 +11,21 @@ import {
   STORAGE_KEYS,
   writeStorage,
 } from './storage'
+
+function markLotOccupied(lotId: string): void {
+  const lots = readStorage<Lot[]>(STORAGE_KEYS.lots)
+  let changed = false
+  const nextLots = lots.map((lot) => {
+    if (lot.id === lotId && lot.status !== 'Occupied') {
+      changed = true
+      return { ...lot, status: 'Occupied' as const }
+    }
+    return lot
+  })
+  if (changed) {
+    writeStorage(STORAGE_KEYS.lots, nextLots)
+  }
+}
 
 export const deceasedService = {
   async getAll(): Promise<DeceasedRecord[]> {
@@ -25,6 +41,7 @@ export const deceasedService = {
       id: generateId('dec'),
     }
     writeStorage(STORAGE_KEYS.deceased, [created, ...records])
+    markLotOccupied(created.lotId)
     return created
   },
 
@@ -44,6 +61,7 @@ export const deceasedService = {
     const nextRecords = [...records]
     nextRecords[index] = updated
     writeStorage(STORAGE_KEYS.deceased, nextRecords)
+    markLotOccupied(updated.lotId)
     return updated
   },
 
