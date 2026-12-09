@@ -166,15 +166,31 @@ test('inquiryService.updateStatus(id, Released) returns linked lot to Available'
 
 test('paymentService.recordPayment marks inquiry Completed and transitions lot to Sold', async () => {
   await app.resetDemoData()
-  const inquiriesBefore = await app.inquiryService.getAll()
-  const awaiting = inquiriesBefore.find((i) => i.status === 'Approved - Awaiting Payment')
-  assert.ok(awaiting, 'Expected an Approved - Awaiting Payment inquiry in seed data')
+  const lotsBefore = await app.lotService.getAll()
+  const availableLot = lotsBefore.find((l) => l.status === 'Available')
+  assert.ok(availableLot, 'Expected an Available lot in clean seed data')
+
+  const inquiry = await app.inquiryService.create({
+    lotId: availableLot.id,
+    lotCode: availableLot.code,
+    customerName: 'Payment Flow Visitor',
+    customerEmail: 'payment@example.com',
+    customerPhone: '+63 917 000 0003',
+    type: 'Hold Request',
+    notes: 'Testing payment completion flow',
+  })
+
+  const awaiting = await app.inquiryService.updateStatus(
+    inquiry.id,
+    'Approved - Awaiting Payment',
+  )
+  assert.equal(awaiting.status, 'Approved - Awaiting Payment')
 
   const payment = await app.paymentService.recordPayment({
     inquiryId: awaiting.id,
     lotId: awaiting.lotId,
     lotCode: awaiting.lotCode,
-    amount: 95000,
+    amount: availableLot.price,
     method: 'Cash',
     receiptNumber: 'MHZ-2026-TEST',
     recordedBy: 'Marco Villanueva',
@@ -211,7 +227,7 @@ test('deceasedService.create links record to lot and marks lot Occupied', async 
   assert.equal(updatedLot?.status, 'Occupied')
 })
 
-test('resetDemoData restores clean 861-lot seed with zero broken references', async () => {
+test('resetDemoData restores complete 12-section 7547-lot production baseline with empty records', async () => {
   await app.resetDemoData()
   const sections = await app.sectionService.getAll()
   const lots = await app.lotService.getAll()
@@ -220,24 +236,25 @@ test('resetDemoData restores clean 861-lot seed with zero broken references', as
   const payments = await app.paymentService.getAll()
 
   assert.equal(sections.length, 12)
-  assert.equal(lots.length, 861)
-  assert.equal(app.validateGeneratedLots(lots).valid, true)
+  assert.equal(sections.every((s) => s.isDigitized), true)
+  assert.equal(lots.length, 7547)
+  assert.equal((await app.lotService.getBySection('memory-lawns-1')).length, 693)
+  assert.equal((await app.lotService.getBySection('memory-lawns-2')).length, 939)
+  assert.equal((await app.lotService.getBySection('memory-lawns-4')).length, 893)
+  assert.equal((await app.lotService.getBySection('memory-lawns-5')).length, 1442)
+  assert.equal((await app.lotService.getBySection('estate-of-peace-1')).length, 168)
+  assert.equal((await app.lotService.getBySection('eternal-lawns-2-west')).length, 439)
+  assert.equal((await app.lotService.getBySection('eternal-lawns-2-east')).length, 439)
+  assert.equal((await app.lotService.getBySection('eternal-lawns-3')).length, 439)
+  assert.equal((await app.lotService.getBySection('eternal-lawns-4')).length, 439)
+  assert.equal((await app.lotService.getBySection('plaza-of-dignity-1')).length, 540)
+  assert.equal((await app.lotService.getBySection('gentle-acres-lawns-1')).length, 972)
+  assert.equal((await app.lotService.getBySection('plaza-of-hope-1')).length, 144)
 
-  const lotById = new Map(lots.map((l) => [l.id, l]))
-  for (const d of deceased) {
-    const lot = lotById.get(d.lotId)
-    assert.ok(lot, `Missing lot for deceased ${d.id}`)
-    assert.equal(lot.code, d.lotCode)
-    assert.equal(lot.section, d.section)
-  }
-  for (const i of inquiries) {
-    const lot = lotById.get(i.lotId)
-    assert.ok(lot, `Missing lot for inquiry ${i.id}`)
-    assert.equal(lot.code, i.lotCode)
-  }
-  for (const p of payments) {
-    const lot = lotById.get(p.lotId)
-    assert.ok(lot, `Missing lot for payment ${p.id}`)
-    assert.equal(lot.code, p.lotCode)
-  }
+  const validation = app.validateGeneratedLots(lots)
+  assert.equal(validation.valid, true, validation.errors.join('; '))
+  assert.equal(lots.every((lot) => lot.status === 'Available'), true)
+  assert.equal(deceased.length, 0)
+  assert.equal(inquiries.length, 0)
+  assert.equal(payments.length, 0)
 })

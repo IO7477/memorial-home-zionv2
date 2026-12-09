@@ -11,18 +11,15 @@ import { prefersReducedMotion } from '../../utils/motion'
 import { useAuth } from '../auth/authContext'
 import { BlueprintMap } from '../map/BlueprintMap'
 import { ParkOverviewMap } from '../map/ParkOverviewMap'
-import { SectionalHeaderBar } from '../map/SectionalHeaderBar'
 import { StaffLotEditForm } from './StaffLotEditForm'
 import { CAN_EDIT_MAP_LOTS, hasStaffAccess } from './staffPermissions'
-
-const EMPTY_LOTS: Lot[] = []
 
 export function StaffMapEditorPage() {
   const { user } = useAuth()
   const [searchParams, setSearchParams] = useSearchParams()
   const sectionParam = searchParams.get('section')
   const highlightedLotId = searchParams.get('lot')
-  const isBlockPickerOpen = searchParams.get('picker') === '1'
+  const isBlockPickerOpen = searchParams.get('dev') === 'picker'
 
   const [savedNotice, setSavedNotice] = useState<string | null>(null)
   const level2Ref = useRef<HTMLDivElement | null>(null)
@@ -48,21 +45,9 @@ export function StaffMapEditorPage() {
     return null
   }, [sectionParam, highlightedLotId, allLotsQuery.data])
 
-  const sectionLotsQuery = useQuery({
-    queryKey: ['lots', activeSectionId],
-    queryFn: () => lotService.getBySection(activeSectionId!),
-    enabled: Boolean(activeSectionId),
-  })
-
   const activeSection = useMemo(
     () => (sectionsQuery.data ?? []).find((s) => s.id === activeSectionId) ?? null,
     [sectionsQuery.data, activeSectionId],
-  )
-
-  const sectionLots = sectionLotsQuery.data ?? EMPTY_LOTS
-  const availableLotsCount = useMemo(
-    () => sectionLots.filter((l) => l.status === 'Available').length,
-    [sectionLots],
   )
 
   useEffect(() => {
@@ -83,7 +68,7 @@ export function StaffMapEditorPage() {
 
   function handleCloseBlockPicker() {
     const next = new URLSearchParams(searchParams)
-    next.delete('picker')
+    next.delete('dev')
     setSearchParams(next)
   }
 
@@ -116,47 +101,36 @@ export function StaffMapEditorPage() {
   }
 
   return (
-    <div className="space-y-4">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <span
-            className="text-xs font-medium uppercase tracking-[0.14em]"
-            style={{ color: 'var(--color-brand-primary)' }}
-          >
-            Staff Operations
-          </span>
-          <h1
-            className="mt-1 text-2xl font-medium"
-            style={{
-              fontFamily: 'var(--font-display)',
-              color: 'var(--color-ink-primary)',
-            }}
-          >
-            {activeSection
-              ? `${activeSection.name} · ${canEdit ? 'Map Editor' : 'View Only'}`
-              : canEdit
-                ? 'Park Overview & Map Editor'
-                : 'Park Overview (View Only)'}
-          </h1>
-          <p className="mt-0.5 text-sm" style={{ color: 'var(--color-ink-secondary)' }}>
-            {activeSection
-              ? `${activeSection.category} (${activeSection.pageRef}) — Select any lot polygon to inspect or update its status, price, and notes.`
-              : 'Select a digitized section to inspect or edit individual block-generated lots.'}
-          </p>
-        </div>
+    <div className="space-y-3">
+      {!activeSectionId ? (
+        <header className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <h1
+              className="text-xl font-medium"
+              style={{
+                fontFamily: 'var(--font-display)',
+                color: 'var(--color-ink-primary)',
+              }}
+            >
+              {canEdit ? 'Park Overview & Map Editor' : 'Park Overview (View Only)'}
+            </h1>
+            <p className="text-xs sm:text-sm" style={{ color: 'var(--color-ink-secondary)' }}>
+              Select a digitized section to inspect or edit individual lots.
+            </p>
+          </div>
 
-        <StaffToastBanner message={savedNotice} onDismiss={() => setSavedNotice(null)} />
-      </header>
+          <StaffToastBanner message={savedNotice} onDismiss={() => setSavedNotice(null)} />
+        </header>
+      ) : (
+        savedNotice && (
+          <div className="flex justify-end">
+            <StaffToastBanner message={savedNotice} onDismiss={() => setSavedNotice(null)} />
+          </div>
+        )
+      )}
 
       {activeSectionId ? (
-        <div ref={level2Ref} className="space-y-3">
-          <SectionalHeaderBar
-            section={activeSection}
-            totalLots={sectionLots.length}
-            availableLots={availableLotsCount}
-            onBackToOverview={() => setSearchParams({})}
-          />
-
+        <div ref={level2Ref}>
           <BlueprintMap
             key={activeSectionId}
             mode="staff"
@@ -166,6 +140,8 @@ export function StaffMapEditorPage() {
             sectionTitle={activeSection?.name}
             highlightedLotId={highlightedLotId}
             isBlockPickerOpen={isBlockPickerOpen}
+            headerBadge={!canEdit ? 'View Only' : undefined}
+            onBackToOverview={() => setSearchParams({})}
             onNavigateSection={(targetId) => setSearchParams({ section: targetId })}
             onCloseBlockPicker={handleCloseBlockPicker}
             renderInspectorFooter={renderInspectorFooter}

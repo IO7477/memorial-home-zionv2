@@ -10,16 +10,13 @@ import type { DeceasedRecord, Inquiry, Lot } from '../../types/schemas'
 import { prefersReducedMotion } from '../../utils/motion'
 import { BlueprintMap } from '../map/BlueprintMap'
 import { ParkOverviewMap } from '../map/ParkOverviewMap'
-import { SectionalHeaderBar } from '../map/SectionalHeaderBar'
 import { InquiryHoldForm } from './InquiryHoldForm'
-
-const EMPTY_LOTS: Lot[] = []
 
 export function CustomerMapPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const sectionParam = searchParams.get('section')
   const highlightedLotId = searchParams.get('lot')
-  const isBlockPickerOpen = searchParams.get('picker') === '1'
+  const isBlockPickerOpen = searchParams.get('dev') === 'picker'
 
   const [submittedByLot, setSubmittedByLot] = useState<Record<string, Inquiry>>({})
   const level2Ref = useRef<HTMLDivElement | null>(null)
@@ -43,12 +40,6 @@ export function CustomerMapPage() {
     return null
   }, [sectionParam, highlightedLotId, allLotsQuery.data])
 
-  const sectionLotsQuery = useQuery({
-    queryKey: ['lots', activeSectionId],
-    queryFn: () => lotService.getBySection(activeSectionId!),
-    enabled: Boolean(activeSectionId),
-  })
-
   const { data: deceasedRecords = [] } = useQuery({
     queryKey: ['deceased'],
     queryFn: () => deceasedService.getAll(),
@@ -57,12 +48,6 @@ export function CustomerMapPage() {
   const activeSection = useMemo(
     () => (sectionsQuery.data ?? []).find((s) => s.id === activeSectionId) ?? null,
     [sectionsQuery.data, activeSectionId],
-  )
-
-  const sectionLots = sectionLotsQuery.data ?? EMPTY_LOTS
-  const availableLotsCount = useMemo(
-    () => sectionLots.filter((l) => l.status === 'Available').length,
-    [sectionLots],
   )
 
   useEffect(() => {
@@ -91,7 +76,7 @@ export function CustomerMapPage() {
 
   function handleCloseBlockPicker() {
     const next = new URLSearchParams(searchParams)
-    next.delete('picker')
+    next.delete('dev')
     setSearchParams(next)
   }
 
@@ -218,39 +203,26 @@ export function CustomerMapPage() {
   }
 
   return (
-    <div className="space-y-4">
-      <header className="space-y-1">
-        <span
-          className="text-xs font-medium uppercase tracking-[0.14em]"
-          style={{ color: 'var(--color-brand-primary)' }}
-        >
-          Customer Portal
-        </span>
-        <h1
-          className="text-2xl sm:text-3xl font-medium"
-          style={{
-            fontFamily: 'var(--font-display)',
-            color: 'var(--color-ink-primary)',
-          }}
-        >
-          {activeSection ? activeSection.name : 'Mt. Zion Memorial Park — Rosales'}
-        </h1>
-        <p className="text-sm" style={{ color: 'var(--color-ink-secondary)' }}>
-          {activeSection
-            ? `${activeSection.category} · ${activeSection.pageRef} — Select any plot to inspect availability, pricing, or submit an inquiry.`
-            : 'Explore the park overview and select a digitized section to inspect individual plots.'}
-        </p>
-      </header>
+    <div className="space-y-3">
+      {!activeSectionId && (
+        <header className="flex flex-wrap items-baseline justify-between gap-2">
+          <h1
+            className="text-xl sm:text-2xl font-medium"
+            style={{
+              fontFamily: 'var(--font-display)',
+              color: 'var(--color-ink-primary)',
+            }}
+          >
+            Mt. Zion Memorial Park — Rosales
+          </h1>
+          <p className="text-xs sm:text-sm" style={{ color: 'var(--color-ink-secondary)' }}>
+            Select a digitized section to inspect individual plots.
+          </p>
+        </header>
+      )}
 
       {activeSectionId ? (
-        <div ref={level2Ref} className="space-y-3">
-          <SectionalHeaderBar
-            section={activeSection}
-            totalLots={sectionLots.length}
-            availableLots={availableLotsCount}
-            onBackToOverview={() => setSearchParams({})}
-          />
-
+        <div ref={level2Ref}>
           <BlueprintMap
             key={activeSectionId}
             mode="customer"
@@ -260,6 +232,7 @@ export function CustomerMapPage() {
             sectionTitle={activeSection?.name}
             highlightedLotId={highlightedLotId}
             isBlockPickerOpen={isBlockPickerOpen}
+            onBackToOverview={() => setSearchParams({})}
             onNavigateSection={(targetId) => setSearchParams({ section: targetId })}
             onCloseBlockPicker={handleCloseBlockPicker}
             renderInspectorFooter={renderInspectorFooter}

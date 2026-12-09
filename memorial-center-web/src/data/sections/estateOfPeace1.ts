@@ -34,9 +34,7 @@ const BOT_ROW_CODES = ['E0013', 'E0011', 'E0009', 'E0007', 'E0005', 'E0003', 'E0
 
 const TOP_OVERRIDES: Partial<Record<(typeof TOP_ROW_CODES)[number], Record<string, LotSlotOverride>>> = {
   E0002: {
-    B: { status: 'Occupied' },
     G: { hasTree: true },
-    K: { status: 'Maintenance' },
   },
   E0008: {
     D: { hasTree: true },
@@ -45,13 +43,7 @@ const TOP_OVERRIDES: Partial<Record<(typeof TOP_ROW_CODES)[number], Record<strin
 
 const BOT_OVERRIDES: Partial<Record<(typeof BOT_ROW_CODES)[number], Record<string, LotSlotOverride>>> = {
   E0001: {
-    A: { status: 'Occupied' },
-    C: { status: 'Reserved' },
     E: { hasTree: true },
-    H: { status: 'Sold' },
-  },
-  E0003: {
-    J: { status: 'Reserved' },
   },
   E0007: {
     F: { hasTree: true },

@@ -10,7 +10,17 @@ import type {
 } from '../types/schemas'
 import { SEED_SECTIONS } from './sections'
 import { ESTATE_OF_PEACE_1_BLOCKS } from './sections/estateOfPeace1'
+import { ETERNAL_LAWNS_2_EAST_BLOCKS } from './sections/eternalLawns2East'
+import { ETERNAL_LAWNS_2_WEST_BLOCKS } from './sections/eternalLawns2West'
+import { ETERNAL_LAWNS_3_BLOCKS } from './sections/eternalLawns3'
+import { ETERNAL_LAWNS_4_BLOCKS } from './sections/eternalLawns4'
+import { GENTLE_ACRES_LAWNS_1_BLOCKS } from './sections/gentleAcresLawns1'
 import { MEMORY_LAWNS_1_BLOCKS } from './sections/memoryLawns1'
+import { MEMORY_LAWNS_2_BLOCKS } from './sections/memoryLawns2'
+import { MEMORY_LAWNS_4_BLOCKS } from './sections/memoryLawns4'
+import { MEMORY_LAWNS_5_BLOCKS } from './sections/memoryLawns5'
+import { PLAZA_OF_DIGNITY_1_BLOCKS } from './sections/plazaOfDignity1'
+import { PLAZA_OF_HOPE_1_BLOCKS } from './sections/plazaOfHope1'
 
 export const SEED_USERS: User[] = [
   {
@@ -47,7 +57,17 @@ export const SEED_USERS: User[] = [
 
 export const SEED_BLOCKS: LotBlock[] = [
   ...MEMORY_LAWNS_1_BLOCKS,
+  ...MEMORY_LAWNS_2_BLOCKS,
+  ...MEMORY_LAWNS_4_BLOCKS,
+  ...MEMORY_LAWNS_5_BLOCKS,
+  ...ETERNAL_LAWNS_2_WEST_BLOCKS,
+  ...ETERNAL_LAWNS_2_EAST_BLOCKS,
+  ...ETERNAL_LAWNS_3_BLOCKS,
+  ...ETERNAL_LAWNS_4_BLOCKS,
   ...ESTATE_OF_PEACE_1_BLOCKS,
+  ...PLAZA_OF_DIGNITY_1_BLOCKS,
+  ...GENTLE_ACRES_LAWNS_1_BLOCKS,
+  ...PLAZA_OF_HOPE_1_BLOCKS,
 ]
 
 const sectionNamesById = new Map(SEED_SECTIONS.map((sec) => [sec.id, sec.name]))
@@ -56,197 +76,11 @@ export const SEED_LOTS: Lot[] = SEED_BLOCKS.flatMap((block) =>
   generateLotsFromBlock(block, sectionNamesById.get(block.sectionId) ?? block.sectionId),
 )
 
-export const SEED_DECEASED: DeceasedRecord[] = [
-  {
-    id: 'dec-01',
-    fullName: 'Mateo Gabriel Bautista',
-    birthDate: '1942-03-14',
-    deathDate: '2021-11-02',
-    intermentDate: '2021-11-06',
-    lotId: 'lot-memory-lawns-1-l0001-a',
-    section: 'Memory Lawns 1',
-    lotCode: 'L0001-A',
-  },
-  {
-    id: 'dec-02',
-    fullName: 'Soledad Navarro Cruz',
-    birthDate: '1948-07-21',
-    deathDate: '2022-04-19',
-    intermentDate: '2022-04-24',
-    lotId: 'lot-memory-lawns-1-l0001-b',
-    section: 'Memory Lawns 1',
-    lotCode: 'L0001-B',
-  },
-  {
-    id: 'dec-03',
-    fullName: 'Ricardo Emilio Soriano',
-    birthDate: '1939-12-08',
-    deathDate: '2020-09-15',
-    intermentDate: '2020-09-20',
-    lotId: 'lot-memory-lawns-1-l0001-h',
-    section: 'Memory Lawns 1',
-    lotCode: 'L0001-H',
-  },
-  {
-    id: 'dec-04',
-    fullName: 'Teresita Lim Alcaraz',
-    birthDate: '1954-05-03',
-    deathDate: '2023-01-28',
-    intermentDate: '2023-02-02',
-    lotId: 'lot-memory-lawns-1-l0002-c',
-    section: 'Memory Lawns 1',
-    lotCode: 'L0002-C',
-  },
-  {
-    id: 'dec-05',
-    fullName: 'Fernando Pascual Mercado',
-    birthDate: '1945-09-30',
-    deathDate: '2024-06-11',
-    intermentDate: '2024-06-15',
-    lotId: 'lot-memory-lawns-1-l0002-g',
-    section: 'Memory Lawns 1',
-    lotCode: 'L0002-G',
-  },
-  {
-    id: 'dec-06',
-    fullName: 'Beatriz Velasquez Ocampo',
-    birthDate: '1951-02-17',
-    deathDate: '2023-08-05',
-    intermentDate: '2023-08-10',
-    lotId: 'lot-memory-lawns-1-l0003-b',
-    section: 'Memory Lawns 1',
-    lotCode: 'L0003-B',
-  },
-  {
-    id: 'dec-07',
-    fullName: 'Arturo Domingo Magbanua',
-    birthDate: '1937-10-12',
-    deathDate: '2019-12-22',
-    intermentDate: '2019-12-27',
-    lotId: 'lot-memory-lawns-1-l0003-p',
-    section: 'Memory Lawns 1',
-    lotCode: 'L0003-P',
-  },
-  {
-    id: 'dec-08',
-    fullName: 'Carmelita Concepcion Dizon',
-    birthDate: '1946-06-25',
-    deathDate: '2025-02-14',
-    intermentDate: '2025-02-19',
-    lotId: 'lot-estate-of-peace-1-e0001-a',
-    section: 'Estate of Peace 1',
-    lotCode: 'E0001-A',
-  },
-  {
-    id: 'dec-09',
-    fullName: 'Ernesto Halili Pangilinan',
-    birthDate: '1941-01-09',
-    deathDate: '2024-10-03',
-    intermentDate: '2024-10-08',
-    lotId: 'lot-estate-of-peace-1-e0002-b',
-    section: 'Estate of Peace 1',
-    lotCode: 'E0002-B',
-  },
-]
+export const SEED_DECEASED: DeceasedRecord[] = []
 
-export const SEED_INQUIRIES: Inquiry[] = [
-  {
-    id: 'inq-01',
-    lotId: 'lot-memory-lawns-1-l0001-d',
-    lotCode: 'L0001-D',
-    customerName: 'Patricia Tolentino',
-    customerEmail: 'patricia.tolentino@example.com',
-    customerPhone: '+63 917 555 0104',
-    type: 'Hold Request',
-    status: 'Pending',
-    notes: 'Family prefers morning site walkthrough before down payment.',
-    createdAt: '2026-12-04T09:30:00.000Z',
-  },
-  {
-    id: 'inq-02',
-    lotId: 'lot-memory-lawns-1-l0001-l',
-    lotCode: 'L0001-L',
-    customerName: 'Rafael Manalo',
-    customerEmail: 'rafael.manalo@example.com',
-    customerPhone: '+63 918 555 0118',
-    type: 'Hold Request',
-    status: 'Approved - Awaiting Payment',
-    notes: 'Approved by sales; settling reservation fee via bank transfer.',
-    createdAt: '2026-12-05T14:15:00.000Z',
-  },
-  {
-    id: 'inq-03',
-    lotId: 'lot-memory-lawns-1-l0002-i',
-    lotCode: 'L0002-I',
-    customerName: 'Lourdes Evangelista',
-    customerEmail: 'lourdes.evangelista@example.com',
-    customerPhone: '+63 919 555 0129',
-    type: 'Hold Request',
-    status: 'Pending',
-    notes: 'Interested in adjacent shaded lawn plot availability as well.',
-    createdAt: '2026-12-06T11:00:00.000Z',
-  },
-  {
-    id: 'inq-04',
-    lotId: 'lot-estate-of-peace-1-e0001-c',
-    lotCode: 'E0001-C',
-    customerName: 'Gabriel Salcedo',
-    customerEmail: 'gabriel.salcedo@example.com',
-    customerPhone: '+63 920 555 0146',
-    type: 'Inquiry',
-    status: 'Approved - Awaiting Payment',
-    notes: 'Requested installment schedule details for Estate of Peace 1.',
-    createdAt: '2026-12-07T08:45:00.000Z',
-  },
-  {
-    id: 'inq-05',
-    lotId: 'lot-estate-of-peace-1-e0003-j',
-    lotCode: 'E0003-J',
-    customerName: 'Marisol Pangilinan',
-    customerEmail: 'marisol.p@example.com',
-    customerPhone: '+63 921 555 0162',
-    type: 'Hold Request',
-    status: 'Pending',
-    notes: 'Near occupied family estate E0002-B.',
-    createdAt: '2026-12-08T10:20:00.000Z',
-  },
-]
+export const SEED_INQUIRIES: Inquiry[] = []
 
-export const SEED_PAYMENTS: PaymentRecord[] = [
-  {
-    id: 'pay-01',
-    inquiryId: 'inq-hist-01',
-    lotId: 'lot-memory-lawns-1-l0001-f',
-    lotCode: 'L0001-F',
-    amount: 120000,
-    method: 'Bank Transfer',
-    receiptNumber: 'MHZ-2026-0001',
-    recordedBy: 'Marco Villanueva',
-    createdAt: '2026-11-18T10:15:00.000Z',
-  },
-  {
-    id: 'pay-02',
-    inquiryId: 'inq-hist-02',
-    lotId: 'lot-memory-lawns-1-l0001-o',
-    lotCode: 'L0001-O',
-    amount: 120000,
-    method: 'Check',
-    receiptNumber: 'MHZ-2026-0002',
-    recordedBy: 'Marco Villanueva',
-    createdAt: '2026-11-26T15:40:00.000Z',
-  },
-  {
-    id: 'pay-03',
-    inquiryId: 'inq-hist-03',
-    lotId: 'lot-estate-of-peace-1-e0001-h',
-    lotCode: 'E0001-H',
-    amount: 420000,
-    method: 'Cash',
-    receiptNumber: 'MHZ-2026-0003',
-    recordedBy: 'Marco Villanueva',
-    createdAt: '2026-12-02T13:05:00.000Z',
-  },
-]
+export const SEED_PAYMENTS: PaymentRecord[] = []
 
 export const SEED_SERVICE_PACKAGES: ServicePackage[] = [
   {

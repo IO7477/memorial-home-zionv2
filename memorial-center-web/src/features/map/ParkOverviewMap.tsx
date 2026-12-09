@@ -217,7 +217,16 @@ export function ParkOverviewMap({ mode, onSelectSection }: ParkOverviewMapProps)
     mapRef.current = map
     sectionsLayerRef.current = sectionsLayer
 
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => {
+            map.invalidateSize()
+          })
+        : null
+    resizeObserver?.observe(container)
+
     return () => {
+      resizeObserver?.disconnect()
       sectionsLayerRef.current = null
       mapRef.current = null
       map.remove()
@@ -327,7 +336,7 @@ export function ParkOverviewMap({ mode, onSelectSection }: ParkOverviewMapProps)
 
   return (
     <div
-      className="relative isolate w-full h-[640px] sm:h-[680px] rounded-2xl border overflow-hidden shadow-xs"
+      className="relative isolate w-full h-[calc(100vh-140px)] min-h-[520px] rounded-2xl border overflow-hidden shadow-xs"
       style={{
         borderColor: 'var(--color-border-subtle)',
         backgroundColor: '#F4F7F5',
@@ -342,18 +351,17 @@ export function ParkOverviewMap({ mode, onSelectSection }: ParkOverviewMapProps)
       {/* Top Instruction & Coming Soon Banner */}
       <div className="pointer-events-none absolute inset-x-3 top-3 z-[400] flex flex-wrap items-start justify-between gap-2">
         <div
-          className="pointer-events-auto rounded-xl border px-3.5 py-2.5 shadow-sm backdrop-blur-sm max-w-md"
+          className="pointer-events-auto rounded-lg border px-3 py-1.5 shadow-sm backdrop-blur-sm"
           style={{
-            backgroundColor: 'rgba(255, 255, 255, 0.95)',
+            backgroundColor: 'rgba(255, 255, 255, 0.94)',
             borderColor: 'var(--color-border-subtle)',
           }}
         >
-          <p className="text-xs font-semibold" style={{ color: 'var(--color-brand-primary)' }}>
-            Level 1 · Park Master Overview ({mode === 'staff' ? 'Staff View' : 'Visitor View'})
-          </p>
-          <p className="mt-0.5 text-xs" style={{ color: 'var(--color-ink-secondary)' }}>
-            Click a highlighted Forest Green section (<strong>Memory Lawns 1</strong> or{' '}
-            <strong>Estate of Peace 1</strong>) to open its detailed lot blueprint.
+          <p className="text-xs font-medium" style={{ color: 'var(--color-ink-secondary)' }}>
+            <span className="font-semibold" style={{ color: 'var(--color-brand-primary)' }}>
+              Park Overview ({mode === 'staff' ? 'Staff' : 'Visitor'})
+            </span>
+            {' · '}Select any highlighted section to open its detailed lot blueprint.
           </p>
         </div>
 
@@ -404,29 +412,28 @@ export function ParkOverviewMap({ mode, onSelectSection }: ParkOverviewMapProps)
 
       {/* Bottom-Left Overview Legend */}
       <div
-        className="pointer-events-auto absolute bottom-3 left-3 z-[400] rounded-xl border px-3 py-2.5 shadow-sm backdrop-blur-sm space-y-1.5"
+        className="pointer-events-auto absolute bottom-3 left-3 z-[400] rounded-xl border px-2.5 py-2 shadow-sm backdrop-blur-sm space-y-1"
         style={{
-          backgroundColor: 'rgba(255, 255, 255, 0.95)',
+          backgroundColor: 'rgba(255, 255, 255, 0.94)',
           borderColor: 'var(--color-border-subtle)',
         }}
       >
-        <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--color-ink-secondary)' }}>
-          Section Status
-        </p>
-        <div className="flex items-center gap-2 text-xs">
+        <div className="flex items-center gap-2 text-[11px]">
           <span
-            className="h-3 w-5 rounded border-2"
+            className="h-2.5 w-4 rounded border-2"
             style={{ backgroundColor: 'rgba(46,125,91,0.28)', borderColor: '#2E5E4E' }}
           />
-          <span style={{ color: 'var(--color-ink-primary)' }}>Digitized (Interactive)</span>
+          <span style={{ color: 'var(--color-ink-primary)' }}>Digitized</span>
         </div>
-        <div className="flex items-center gap-2 text-xs">
-          <span
-            className="h-3 w-5 rounded border border-dashed"
-            style={{ backgroundColor: 'rgba(100,116,139,0.16)', borderColor: '#64748B' }}
-          />
-          <span style={{ color: 'var(--color-ink-secondary)' }}>Coming Soon</span>
-        </div>
+        {sections.some((s) => !s.isDigitized) && (
+          <div className="flex items-center gap-2 text-[11px]">
+            <span
+              className="h-2.5 w-4 rounded border border-dashed"
+              style={{ backgroundColor: 'rgba(100,116,139,0.16)', borderColor: '#64748B' }}
+            />
+            <span style={{ color: 'var(--color-ink-secondary)' }}>Coming Soon</span>
+          </div>
+        )}
       </div>
 
       {/* Accessible Zoom & Reset Controls (44x44px min touch targets) */}

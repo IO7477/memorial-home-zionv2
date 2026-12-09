@@ -19,6 +19,7 @@ import {
 } from './mapConfig'
 import { MapFilterBar } from './MapFilterBar'
 import { MapLegend } from './MapLegend'
+import { SectionalHeaderBar } from './SectionalHeaderBar'
 import { getSectionVectorBackdropUri } from './sectionVectors'
 
 interface BlueprintMapProps {
@@ -29,6 +30,8 @@ interface BlueprintMapProps {
   sectionTitle?: string
   highlightedLotId?: string | null
   isBlockPickerOpen?: boolean
+  headerBadge?: string
+  onBackToOverview?: () => void
   onNavigateSection?: (targetSectionId: string) => void
   onCloseBlockPicker?: () => void
   renderInspectorFooter?: (lot: Lot) => ReactNode
@@ -45,6 +48,8 @@ export function BlueprintMap({
   sectionTitle,
   highlightedLotId = null,
   isBlockPickerOpen = false,
+  headerBadge,
+  onBackToOverview,
   onNavigateSection,
   onCloseBlockPicker,
   renderInspectorFooter,
@@ -53,17 +58,29 @@ export function BlueprintMap({
   const mapRef = useRef<L.Map | null>(null)
   const lotsLayerRef = useRef<L.LayerGroup | null>(null)
   const blockLabelsLayerRef = useRef<L.LayerGroup | null>(null)
+  const slotLabelsLayerRef = useRef<L.LayerGroup | null>(null)
   const neighborsLayerRef = useRef<L.LayerGroup | null>(null)
   const polygonsByIdRef = useRef<Map<string, L.Polygon>>(new Map())
+  const isBlockPickerOpenRef = useRef(isBlockPickerOpen)
+  const modeRef = useRef(mode)
   const lastAppliedHighlightRef = useRef<string | null>(null)
   const neighborToastRef = useRef<HTMLDivElement | null>(null)
 
   const [mapInstance, setMapInstance] = useState<L.Map | null>(null)
   const [zoomLevel, setZoomLevel] = useState(0)
+  const [viewportTick, setViewportTick] = useState(0)
   const [filters, setFilters] = useState<MapFilters>(DEFAULT_MAP_FILTERS)
   const [selectedLotId, setSelectedLotId] = useState<string | null>(null)
   const [hoveredLot, setHoveredLot] = useState<Lot | null>(null)
   const [neighborNotice, setNeighborNotice] = useState<string | null>(null)
+
+  useEffect(() => {
+    isBlockPickerOpenRef.current = isBlockPickerOpen
+  }, [isBlockPickerOpen])
+
+  useEffect(() => {
+    modeRef.current = mode
+  }, [mode])
 
   const activeBounds = useMemo(() => section?.bounds ?? MAP_BOUNDS, [section])
 
@@ -85,6 +102,54 @@ export function BlueprintMap({
     if (isBlockPickerOpen) return null
     return lots.find((lot) => lot.id === selectedLotId) ?? null
   }, [lots, selectedLotId, isBlockPickerOpen])
+
+  const availableLotsCount = useMemo(
+    () => lots.filter((lot) => lot.status === 'Available').length,
+    [lots],
+  )
+
+  const lotGeometryIndex = useMemo(() => {
+    const lotCenters: Array<{ lot: Lot; center: [number, number] }> = []
+    const blockBoundsByCode = new Map<
+      string,
+      { minY: number; maxY: number; minX: number; maxX: number }
+    >()
+
+    for (const lot of lots) {
+      let minY = Infinity
+      let maxY = -Infinity
+      let minX = Infinity
+      let maxX = -Infinity
+      for (const [y, x] of lot.polygonCoords) {
+        if (y < minY) minY = y
+        if (y > maxY) maxY = y
+        if (x < minX) minX = x
+        if (x > maxX) maxX = x
+      }
+      lotCenters.push({
+        lot,
+        center: [(minY + maxY) / 2, (minX + maxX) / 2],
+      })
+
+      const existing = blockBoundsByCode.get(lot.blockCode)
+      blockBoundsByCode.set(lot.blockCode, {
+        minY: Math.min(existing?.minY ?? Infinity, minY),
+        maxY: Math.max(existing?.maxY ?? -Infinity, maxY),
+        minX: Math.min(existing?.minX ?? Infinity, minX),
+        maxX: Math.max(existing?.maxX ?? -Infinity, maxX),
+      })
+    }
+
+    const blockCenters = Array.from(blockBoundsByCode.entries()).map(([blockCode, bounds]) => ({
+      blockCode,
+      center: [
+        (bounds.minY + bounds.maxY) / 2,
+        (bounds.minX + bounds.maxX) / 2,
+      ] as [number, number],
+    }))
+
+    return { lotCenters, blockCenters }
+  }, [lots])
 
   useEffect(() => {
     if (!neighborNotice) return
@@ -137,6 +202,7 @@ export function BlueprintMap({
 
     const lotsLayer = L.layerGroup().addTo(map)
     const blockLabelsLayer = L.layerGroup().addTo(map)
+    const slotLabelsLayer = L.layerGroup().addTo(map)
     const neighborsLayer = L.layerGroup().addTo(map)
     const polygonsMap = polygonsByIdRef.current
 
@@ -145,6 +211,13 @@ export function BlueprintMap({
 
     function handleZoomEnd() {
       setZoomLevel(map.getZoom())
+      setViewportTick((t) => t + 1)
+    }
+
+    function handleMoveEnd() {
+      if (map.getZoom() >= SLOT_LABEL_ZOOM_THRESHOLD) {
+        setViewportTick((t) => t + 1)
+      }
     }
 
     function handleMapMouseOut() {
@@ -152,20 +225,33 @@ export function BlueprintMap({
     }
 
     map.on('zoomend', handleZoomEnd)
+    map.on('moveend', handleMoveEnd)
     map.on('mouseout', handleMapMouseOut)
 
     mapRef.current = map
     lotsLayerRef.current = lotsLayer
     blockLabelsLayerRef.current = blockLabelsLayer
+    slotLabelsLayerRef.current = slotLabelsLayer
     neighborsLayerRef.current = neighborsLayer
     setMapInstance(map)
 
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => {
+            map.invalidateSize()
+          })
+        : null
+    resizeObserver?.observe(container)
+
     return () => {
+      resizeObserver?.disconnect()
       map.off('zoomend', handleZoomEnd)
+      map.off('moveend', handleMoveEnd)
       map.off('mouseout', handleMapMouseOut)
       polygonsMap.clear()
       lotsLayerRef.current = null
       blockLabelsLayerRef.current = null
+      slotLabelsLayerRef.current = null
       neighborsLayerRef.current = null
       mapRef.current = null
       setMapInstance(null)
@@ -174,7 +260,7 @@ export function BlueprintMap({
     }
   }, [sectionId, sectionTitle, activeBounds])
 
-  // Render/update lot polygons and zoom-aware micro-labels
+  // Effect 1: Build Canvas lot polygons & block code labels only when lot dataset changes
   useEffect(() => {
     const lotsLayer = lotsLayerRef.current
     const blockLabelsLayer = blockLabelsLayerRef.current
@@ -184,24 +270,18 @@ export function BlueprintMap({
     blockLabelsLayer.clearLayers()
     polygonsByIdRef.current.clear()
 
-    const blockBoundsByCode = new Map<
-      string,
-      { minY: number; maxY: number; minX: number; maxX: number }
-    >()
-    const showSlotLetters = zoomLevel >= SLOT_LABEL_ZOOM_THRESHOLD
-
     for (const lot of lots) {
-      const isDimmed = !matchingIds.has(lot.id)
-      const isSelected = !isBlockPickerOpen && lot.id === selectedLotId
-      const isHighlighted = lot.id === highlightedLotId
-
       const polygon = L.polygon(
         lot.polygonCoords,
-        getLotPolygonStyle(lot, mode, { isDimmed, isSelected, isHighlighted }),
+        getLotPolygonStyle(lot, modeRef.current, {
+          isDimmed: false,
+          isSelected: false,
+          isHighlighted: false,
+        }),
       )
 
       polygon.on('mouseover', () => {
-        if (isBlockPickerOpen) return
+        if (isBlockPickerOpenRef.current) return
         setHoveredLot(lot)
       })
 
@@ -210,51 +290,16 @@ export function BlueprintMap({
       })
 
       polygon.on('click', () => {
-        if (isBlockPickerOpen) return
+        if (isBlockPickerOpenRef.current) return
         setSelectedLotId(lot.id)
       })
 
       polygon.addTo(lotsLayer)
       polygonsByIdRef.current.set(lot.id, polygon)
-
-      let lotMinY = Infinity
-      let lotMaxY = -Infinity
-      let lotMinX = Infinity
-      let lotMaxX = -Infinity
-      for (const [y, x] of lot.polygonCoords) {
-        if (y < lotMinY) lotMinY = y
-        if (y > lotMaxY) lotMaxY = y
-        if (x < lotMinX) lotMinX = x
-        if (x > lotMaxX) lotMaxX = x
-      }
-
-      if (showSlotLetters && !isDimmed) {
-        const slotCenterY = (lotMinY + lotMaxY) / 2
-        const slotCenterX = (lotMinX + lotMaxX) / 2
-        L.marker([slotCenterY, slotCenterX], {
-          interactive: false,
-          icon: L.divIcon({
-            className: 'mhz-div-icon',
-            iconSize: [14, 12],
-            iconAnchor: [7, 6],
-            html: `<span style="display:flex;align-items:center;justify-content:center;width:14px;height:12px;color:rgba(26,29,32,0.72);font-family:var(--font-mono);font-size:8px;font-weight:700;pointer-events:none;user-select:none;">${lot.slotLetter}</span>`,
-          }),
-        }).addTo(blockLabelsLayer)
-      }
-
-      const existing = blockBoundsByCode.get(lot.blockCode)
-      blockBoundsByCode.set(lot.blockCode, {
-        minY: Math.min(existing?.minY ?? Infinity, lotMinY),
-        maxY: Math.max(existing?.maxY ?? -Infinity, lotMaxY),
-        minX: Math.min(existing?.minX ?? Infinity, lotMinX),
-        maxX: Math.max(existing?.maxX ?? -Infinity, lotMaxX),
-      })
     }
 
-    for (const [blockCode, bounds] of blockBoundsByCode.entries()) {
-      const centerLat = (bounds.minY + bounds.maxY) / 2
-      const centerLng = (bounds.minX + bounds.maxX) / 2
-      L.marker([centerLat, centerLng], {
+    for (const { blockCode, center } of lotGeometryIndex.blockCenters) {
+      L.marker(center, {
         interactive: false,
         icon: L.divIcon({
           className: 'mhz-div-icon',
@@ -264,7 +309,55 @@ export function BlueprintMap({
         }),
       }).addTo(blockLabelsLayer)
     }
-  }, [lots, matchingIds, selectedLotId, highlightedLotId, mode, isBlockPickerOpen, zoomLevel])
+  }, [lots, lotGeometryIndex])
+
+  // Effect 2: Update Canvas polygon styles in-place on filter, selection, or mode changes
+  useEffect(() => {
+    const polygonsMap = polygonsByIdRef.current
+    if (polygonsMap.size === 0) return
+
+    for (const lot of lots) {
+      const polygon = polygonsMap.get(lot.id)
+      if (!polygon) continue
+
+      const isDimmed = !matchingIds.has(lot.id)
+      const isSelected = !isBlockPickerOpen && lot.id === selectedLotId
+      const isHighlighted = lot.id === highlightedLotId
+
+      polygon.setStyle(
+        getLotPolygonStyle(lot, mode, { isDimmed, isSelected, isHighlighted }),
+      )
+    }
+  }, [lots, matchingIds, selectedLotId, highlightedLotId, mode, isBlockPickerOpen])
+
+  // Effect 3: Render slot letters strictly within the visible viewport when zoomed in
+  useEffect(() => {
+    const slotLabelsLayer = slotLabelsLayerRef.current
+    const map = mapRef.current
+    if (!slotLabelsLayer || !map) return
+
+    slotLabelsLayer.clearLayers()
+
+    if (zoomLevel < SLOT_LABEL_ZOOM_THRESHOLD || isBlockPickerOpen) {
+      return
+    }
+
+    const visibleBounds = map.getBounds()
+    for (const { lot, center } of lotGeometryIndex.lotCenters) {
+      if (!matchingIds.has(lot.id)) continue
+      if (!visibleBounds.contains(center)) continue
+
+      L.marker(center, {
+        interactive: false,
+        icon: L.divIcon({
+          className: 'mhz-div-icon',
+          iconSize: [14, 12],
+          iconAnchor: [7, 6],
+          html: `<span style="display:flex;align-items:center;justify-content:center;width:14px;height:12px;color:rgba(26,29,32,0.72);font-family:var(--font-mono);font-size:8px;font-weight:700;pointer-events:none;user-select:none;">${lot.slotLetter}</span>`,
+        }),
+      }).addTo(slotLabelsLayer)
+    }
+  }, [lotGeometryIndex, matchingIds, zoomLevel, viewportTick, isBlockPickerOpen])
 
   // Render compact edge adjacent page connectors ("Connect to Page XX")
   useEffect(() => {
@@ -380,87 +473,99 @@ export function BlueprintMap({
   }
 
   const showEmptyFilteredBanner = !isLoading && lots.length > 0 && matchingIds.size === 0
+  const showTopNotices = showEmptyFilteredBanner || Boolean(neighborNotice)
 
   return (
     <>
-      <div
-        className="relative isolate w-full h-[640px] sm:h-[680px] rounded-2xl border overflow-hidden shadow-xs"
-        style={{
-          borderColor: 'var(--color-border-subtle)',
-          backgroundColor: '#FAFAFA',
-        }}
-      >
-        <div
-          ref={containerRef}
-          className="h-full w-full"
-          aria-label="Memorial Home Zion interactive blueprint map"
+      <div className="space-y-2">
+        <SectionalHeaderBar
+          section={section}
+          availableLots={availableLotsCount}
+          onBackToOverview={onBackToOverview}
+          headerBadge={headerBadge}
+          rightSlot={
+            <MapFilterBar
+              filters={filters}
+              mode={mode}
+              totalCount={lots.length}
+              matchedCount={matchingIds.size}
+              onChange={setFilters}
+              onReset={handleResetFilters}
+            />
+          }
         />
 
-        {/* Top Floating Filter Bar */}
-        <div className="pointer-events-none absolute inset-x-3 top-3 z-[400] space-y-2">
-          <MapFilterBar
-            filters={filters}
-            mode={mode}
-            totalCount={lots.length}
-            matchedCount={matchingIds.size}
-            onChange={setFilters}
-            onReset={handleResetFilters}
+        <div
+          className="relative isolate w-full h-[calc(100vh-140px)] min-h-[520px] rounded-2xl border overflow-hidden shadow-xs"
+          style={{
+            borderColor: 'var(--color-border-subtle)',
+            backgroundColor: '#FAFAFA',
+          }}
+        >
+          <div
+            ref={containerRef}
+            className="h-full w-full"
+            aria-label="Memorial Home Zion interactive blueprint map"
           />
 
-          {showEmptyFilteredBanner && (
-            <div
-              role="status"
-              className="pointer-events-auto flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs sm:text-sm shadow-sm"
-              style={{
-                backgroundColor: 'var(--color-brand-accent-soft)',
-                borderColor: 'var(--color-brand-accent)',
-                color: 'var(--color-ink-primary)',
-              }}
-            >
-              <span>No lots match the current filters.</span>
-              <button
-                type="button"
-                onClick={handleResetFilters}
-                className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold text-white cursor-pointer"
-                style={{ backgroundColor: 'var(--color-brand-primary)' }}
-              >
-                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Reset Filters</span>
-              </button>
-            </div>
-          )}
+          {/* Conditional Filter Empty / Neighbor Notice Banners */}
+          {showTopNotices && (
+            <div className="pointer-events-none absolute inset-x-3 top-3 z-[400] space-y-2">
+              {showEmptyFilteredBanner && (
+                <div
+                  role="status"
+                  className="pointer-events-auto flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs sm:text-sm shadow-sm"
+                  style={{
+                    backgroundColor: 'var(--color-brand-accent-soft)',
+                    borderColor: 'var(--color-brand-accent)',
+                    color: 'var(--color-ink-primary)',
+                  }}
+                >
+                  <span>No lots match the current filters.</span>
+                  <button
+                    type="button"
+                    onClick={handleResetFilters}
+                    className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold text-white cursor-pointer"
+                    style={{ backgroundColor: 'var(--color-brand-primary)' }}
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Reset Filters</span>
+                  </button>
+                </div>
+              )}
 
-          {neighborNotice && (
-            <div
-              ref={neighborToastRef}
-              role="status"
-              className="pointer-events-auto flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-xs shadow-sm max-w-md"
-              style={{
-                backgroundColor: 'var(--color-brand-accent-soft)',
-                borderColor: 'var(--color-brand-accent)',
-                color: 'var(--color-ink-primary)',
-              }}
-            >
-              <span className="inline-flex items-center gap-2">
-                <Info
-                  className="h-4 w-4 shrink-0"
-                  style={{ color: 'var(--color-brand-accent)' }}
-                  aria-hidden="true"
-                />
-                <span>{neighborNotice}</span>
-              </span>
-              <button
-                type="button"
-                onClick={() => setNeighborNotice(null)}
-                aria-label="Dismiss notice"
-                className="rounded p-0.5 cursor-pointer"
-                style={{ color: 'var(--color-ink-secondary)' }}
-              >
-                <X className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
+              {neighborNotice && (
+                <div
+                  ref={neighborToastRef}
+                  role="status"
+                  className="pointer-events-auto flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-xs shadow-sm max-w-md"
+                  style={{
+                    backgroundColor: 'var(--color-brand-accent-soft)',
+                    borderColor: 'var(--color-brand-accent)',
+                    color: 'var(--color-ink-primary)',
+                  }}
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Info
+                      className="h-4 w-4 shrink-0"
+                      style={{ color: 'var(--color-brand-accent)' }}
+                      aria-hidden="true"
+                    />
+                    <span>{neighborNotice}</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setNeighborNotice(null)}
+                    aria-label="Dismiss notice"
+                    className="rounded p-0.5 cursor-pointer"
+                    style={{ color: 'var(--color-ink-secondary)' }}
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              )}
             </div>
           )}
-        </div>
 
         {/* Single Controlled Hover Status Pill (prevents stacked tooltips) */}
         {hoveredLot && !isBlockPickerOpen && (
@@ -568,6 +673,7 @@ export function BlueprintMap({
           >
             <LocateFixed className="h-5 w-5" aria-hidden="true" />
           </button>
+        </div>
         </div>
       </div>
 

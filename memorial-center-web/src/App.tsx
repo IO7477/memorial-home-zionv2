@@ -1,7 +1,6 @@
 import { Route, Routes } from 'react-router-dom'
 import { AppShellCustomer } from './components/AppShellCustomer'
 import { AppShellStaff } from './components/AppShellStaff'
-import { DemoUtilityBar } from './components/DemoUtilityBar'
 import { StaffRouteGuard } from './components/StaffRouteGuard'
 import { CustomerMapPage } from './features/customer/CustomerMapPage'
 import { DeceasedLocatorPage } from './features/customer/DeceasedLocatorPage'
@@ -17,8 +16,7 @@ import { STAFF_ROUTE_PERMISSIONS } from './features/staff/staffPermissions'
 
 function App() {
   return (
-    <>
-      <Routes>
+    <Routes>
         <Route element={<AppShellCustomer />}>
           <Route path="/" element={<LandingPage />} />
           <Route path="/locator" element={<DeceasedLocatorPage />} />
@@ -77,10 +75,7 @@ function App() {
             }
           />
         </Route>
-      </Routes>
-
-      <DemoUtilityBar />
-    </>
+    </Routes>
   )
 }
 

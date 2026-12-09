@@ -7,7 +7,6 @@ import { deceasedService } from '../../services/deceasedService'
 import { sectionService } from '../../services/sectionService'
 import type { DeceasedRecord, ParkSection } from '../../types/schemas'
 
-const SAMPLE_QUERIES = ['Bautista', 'Cruz', 'L0001-A', 'Memory Lawns 1'] as const
 const EMPTY_SECTIONS: ParkSection[] = []
 
 export function DeceasedLocatorPage() {
@@ -111,7 +110,7 @@ export function DeceasedLocatorPage() {
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Enter a name, section, or lot code (e.g. Mateo Bautista or LA-B1-L01)"
+            placeholder="Enter a name, section, or lot code (e.g. Memory Lawns 1 or L0001-A)"
             className="w-full rounded-xl border py-3 pl-11 pr-10 text-sm sm:text-base outline-none"
             style={{
               backgroundColor: 'var(--color-surface-canvas)',
@@ -132,26 +131,6 @@ export function DeceasedLocatorPage() {
           )}
         </div>
 
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <span className="text-xs" style={{ color: 'var(--color-ink-secondary)' }}>
-            Try:
-          </span>
-          {SAMPLE_QUERIES.map((sample) => (
-            <button
-              key={sample}
-              type="button"
-              onClick={() => setQuery(sample)}
-              className="rounded-full border px-3 py-1 text-xs font-medium transition-colors cursor-pointer"
-              style={{
-                backgroundColor: 'var(--color-surface-subtle)',
-                borderColor: 'var(--color-border-subtle)',
-                color: 'var(--color-brand-primary)',
-              }}
-            >
-              {sample}
-            </button>
-          ))}
-        </div>
       </div>
 
       {/* Loading State */}
@@ -224,11 +203,12 @@ export function DeceasedLocatorPage() {
               color: 'var(--color-ink-primary)',
             }}
           >
-            Find a resting place
+            {records.length === 0 ? 'Directory is ready' : 'Find a resting place'}
           </h2>
           <p className="mx-auto mt-1.5 max-w-md text-sm" style={{ color: 'var(--color-ink-secondary)' }}>
-            Type a loved one&apos;s first or last name, section, or lot code above—or choose one of
-            the quick searches to preview the locator.
+            {records.length === 0
+              ? 'No interment records are currently listed. Records added by park staff will appear here automatically.'
+              : "Type a loved one's first or last name, section, or lot code above to locate their resting place."}
           </p>
         </div>
       )}
@@ -253,7 +233,7 @@ export function DeceasedLocatorPage() {
             No memorial records matched &ldquo;{trimmedQuery}&rdquo;
           </p>
           <p className="mt-1 text-sm" style={{ color: 'var(--color-ink-secondary)' }}>
-            Try searching by surname alone, section name (Lawn A or Lawn B), or lot code.
+            Try searching by surname alone, section name (Memory Lawns 1 or Estate of Peace 1), or lot code.
           </p>
           <button
             type="button"

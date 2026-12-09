@@ -74,15 +74,8 @@ const SPECS: BlockSpec[] = [
     row: 0,
     defaultTier: 'Premium',
     slotOverrides: {
-      A: { status: 'Occupied' },
-      B: { status: 'Occupied' },
-      D: { status: 'Reserved' },
       E: { hasTree: true, tier: 'Special Premium', price: 145000 },
-      F: { status: 'Sold' },
-      H: { status: 'Occupied', hasTree: true },
-      J: { status: 'Maintenance' },
-      L: { status: 'Reserved' },
-      O: { status: 'Sold' },
+      H: { hasTree: true },
     },
   },
   {
@@ -91,23 +84,10 @@ const SPECS: BlockSpec[] = [
     row: 1,
     defaultTier: 'Regular',
     slotOverrides: {
-      C: { status: 'Occupied' },
       E: { hasTree: true, tier: 'Premium', price: 120000 },
-      G: { status: 'Occupied' },
-      I: { status: 'Reserved' },
     },
   },
-  {
-    blockCode: 'L0003',
-    col: 1,
-    row: 2,
-    defaultTier: 'Regular',
-    slotOverrides: {
-      B: { status: 'Occupied' },
-      F: { status: 'Reserved' },
-      P: { status: 'Occupied' },
-    },
-  },
+  { blockCode: 'L0003', col: 1, row: 2, defaultTier: 'Regular' },
   { blockCode: 'L0004', col: 1, row: 3, defaultTier: 'Regular' },
   { blockCode: 'L0005', col: 1, row: 4, defaultTier: 'Regular' },
   {

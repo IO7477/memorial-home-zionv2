@@ -46,7 +46,7 @@ export const SEED_SECTIONS: ParkSection[] = [
     name: 'Memory Lawns 5',
     pageRef: 'Page 05',
     category: 'Lawn',
-    isDigitized: false,
+    isDigitized: true,
     overviewPolygonCoords: poly([
       [252, 220],
       [336, 184],
@@ -55,9 +55,13 @@ export const SEED_SECTIONS: ParkSection[] = [
       [286, 342],
     ]),
     labelPosition: svgToLeaflet(316, 272),
-    bounds: OVERVIEW_BOUNDS,
+    bounds: [
+      [0, 0],
+      [1260, 1000],
+    ],
     neighbors: [
-      { label: '← Memory Lawns 1', targetSectionId: 'memory-lawns-1', position: [400, 50] },
+      { label: 'Connect to Page 01', targetSectionId: 'memory-lawns-1', position: [1160, 560] },
+      { label: 'Connect to Page 18', targetSectionId: 'gentle-acres-lawns-1', position: [90, 560] },
     ],
   },
   {
@@ -65,7 +69,7 @@ export const SEED_SECTIONS: ParkSection[] = [
     name: 'Plaza of Hope 1',
     pageRef: 'Page 19-A',
     category: 'Family Estate',
-    isDigitized: false,
+    isDigitized: true,
     overviewPolygonCoords: poly([
       [350, 168],
       [500, 108],
@@ -73,9 +77,13 @@ export const SEED_SECTIONS: ParkSection[] = [
       [362, 202],
     ]),
     labelPosition: svgToLeaflet(432, 152),
-    bounds: OVERVIEW_BOUNDS,
+    bounds: [
+      [0, 0],
+      [620, 1000],
+    ],
     neighbors: [
-      { label: '↓ Gentle Acres Lawns 1', targetSectionId: 'gentle-acres-lawns-1', position: [30, 500] },
+      { label: 'Connect to Page 05', targetSectionId: 'memory-lawns-5', position: [360, 62] },
+      { label: 'Connect to Page 18', targetSectionId: 'gentle-acres-lawns-1', position: [130, 480] },
     ],
   },
   {
@@ -83,7 +91,7 @@ export const SEED_SECTIONS: ParkSection[] = [
     name: 'Gentle Acres Lawns 1',
     pageRef: 'Page 18',
     category: 'Lawn',
-    isDigitized: false,
+    isDigitized: true,
     overviewPolygonCoords: poly([
       [368, 210],
       [516, 150],
@@ -93,9 +101,15 @@ export const SEED_SECTIONS: ParkSection[] = [
       [396, 280],
     ]),
     labelPosition: svgToLeaflet(468, 232),
-    bounds: OVERVIEW_BOUNDS,
+    bounds: [
+      [0, 0],
+      [1260, 1000],
+    ],
     neighbors: [
-      { label: '↑ Plaza of Hope 1', targetSectionId: 'plaza-of-hope-1', position: [770, 500] },
+      { label: 'Connect to Page 05', targetSectionId: 'memory-lawns-5', position: [840, 72] },
+      { label: 'Connect to Page 09', targetSectionId: 'eternal-lawns-2-east', position: [400, 260] },
+      { label: 'Connect to Page 10', targetSectionId: 'eternal-lawns-3', position: [220, 480] },
+      { label: 'Connect to Page 19-A', targetSectionId: 'plaza-of-hope-1', position: [1170, 520] },
     ],
   },
   {
@@ -103,7 +117,7 @@ export const SEED_SECTIONS: ParkSection[] = [
     name: 'Memory Lawns 2',
     pageRef: 'Page 02',
     category: 'Lawn',
-    isDigitized: false,
+    isDigitized: true,
     overviewPolygonCoords: poly([
       [190, 358],
       [276, 374],
@@ -111,9 +125,13 @@ export const SEED_SECTIONS: ParkSection[] = [
       [216, 486],
     ]),
     labelPosition: svgToLeaflet(246, 422),
-    bounds: OVERVIEW_BOUNDS,
+    bounds: [
+      [0, 0],
+      [760, 1000],
+    ],
     neighbors: [
-      { label: '↑ Memory Lawns 1', targetSectionId: 'memory-lawns-1', position: [770, 500] },
+      { label: 'Connect to Page 01', targetSectionId: 'memory-lawns-1', position: [350, 860] },
+      { label: 'Connect to Page 04', targetSectionId: 'memory-lawns-4', position: [42, 340] },
     ],
   },
   {
@@ -121,7 +139,7 @@ export const SEED_SECTIONS: ParkSection[] = [
     name: 'Memory Lawns 4',
     pageRef: 'Page 04',
     category: 'Lawn',
-    isDigitized: false,
+    isDigitized: true,
     overviewPolygonCoords: poly([
       [284, 376],
       [326, 384],
@@ -131,9 +149,14 @@ export const SEED_SECTIONS: ParkSection[] = [
       [312, 466],
     ]),
     labelPosition: svgToLeaflet(342, 480),
-    bounds: OVERVIEW_BOUNDS,
+    bounds: [
+      [0, 0],
+      [760, 1000],
+    ],
     neighbors: [
-      { label: '↓ Estate of Peace 1', targetSectionId: 'estate-of-peace-1', position: [30, 500] },
+      { label: 'Connect to Page 02', targetSectionId: 'memory-lawns-2', position: [688, 720] },
+      { label: 'Connect to Page 05', targetSectionId: 'memory-lawns-5', position: [150, 860] },
+      { label: 'Connect to Page 08', targetSectionId: 'eternal-lawns-2-west', position: [120, 415] },
     ],
   },
   {
@@ -141,7 +164,7 @@ export const SEED_SECTIONS: ParkSection[] = [
     name: 'Eternal Lawns 2 (West)',
     pageRef: 'Page 08',
     category: 'Lawn',
-    isDigitized: false,
+    isDigitized: true,
     overviewPolygonCoords: poly([
       [431, 381],
       [350, 381],
@@ -150,15 +173,23 @@ export const SEED_SECTIONS: ParkSection[] = [
       [431, 302],
     ]),
     labelPosition: svgToLeaflet(388, 342),
-    bounds: OVERVIEW_BOUNDS,
-    neighbors: [],
+    bounds: [
+      [0, 0],
+      [840, 1000],
+    ],
+    neighbors: [
+      { label: 'Connect to Page 04', targetSectionId: 'memory-lawns-4', position: [690, 145] },
+      { label: 'Connect to Page 05', targetSectionId: 'memory-lawns-5', position: [785, 865] },
+      { label: 'Connect to Page 09', targetSectionId: 'eternal-lawns-2-east', position: [420, 885] },
+      { label: 'Connect to Page 11', targetSectionId: 'eternal-lawns-4', position: [68, 460] },
+    ],
   },
   {
     id: 'eternal-lawns-2-east',
     name: 'Eternal Lawns 2 (East)',
     pageRef: 'Page 09',
     category: 'Lawn',
-    isDigitized: false,
+    isDigitized: true,
     overviewPolygonCoords: poly([
       [439, 381],
       [439, 302],
@@ -167,15 +198,23 @@ export const SEED_SECTIONS: ParkSection[] = [
       [520, 381],
     ]),
     labelPosition: svgToLeaflet(482, 342),
-    bounds: OVERVIEW_BOUNDS,
-    neighbors: [],
+    bounds: [
+      [0, 0],
+      [840, 1000],
+    ],
+    neighbors: [
+      { label: 'Connect to Page 05', targetSectionId: 'memory-lawns-5', position: [785, 420] },
+      { label: 'Connect to Page 08', targetSectionId: 'eternal-lawns-2-west', position: [420, 115] },
+      { label: 'Connect to Page 10', targetSectionId: 'eternal-lawns-3', position: [68, 540] },
+      { label: 'Connect to Page 18', targetSectionId: 'gentle-acres-lawns-1', position: [520, 890] },
+    ],
   },
   {
     id: 'eternal-lawns-3',
     name: 'Eternal Lawns 3',
     pageRef: 'Page 10',
     category: 'Lawn',
-    isDigitized: false,
+    isDigitized: true,
     overviewPolygonCoords: poly([
       [431, 389],
       [431, 468],
@@ -184,15 +223,21 @@ export const SEED_SECTIONS: ParkSection[] = [
       [350, 389],
     ]),
     labelPosition: svgToLeaflet(388, 428),
-    bounds: OVERVIEW_BOUNDS,
-    neighbors: [],
+    bounds: [
+      [0, 0],
+      [840, 1000],
+    ],
+    neighbors: [
+      { label: 'Connect to Page 09', targetSectionId: 'eternal-lawns-2-east', position: [772, 540] },
+      { label: 'Connect to Page 11', targetSectionId: 'eternal-lawns-4', position: [420, 115] },
+    ],
   },
   {
     id: 'eternal-lawns-4',
     name: 'Eternal Lawns 4',
     pageRef: 'Page 11',
     category: 'Lawn',
-    isDigitized: false,
+    isDigitized: true,
     overviewPolygonCoords: poly([
       [439, 389],
       [520, 389],
@@ -201,8 +246,14 @@ export const SEED_SECTIONS: ParkSection[] = [
       [439, 468],
     ]),
     labelPosition: svgToLeaflet(482, 428),
-    bounds: OVERVIEW_BOUNDS,
-    neighbors: [],
+    bounds: [
+      [0, 0],
+      [840, 1000],
+    ],
+    neighbors: [
+      { label: 'Connect to Page 08', targetSectionId: 'eternal-lawns-2-west', position: [772, 460] },
+      { label: 'Connect to Page 10', targetSectionId: 'eternal-lawns-3', position: [420, 885] },
+    ],
   },
   {
     id: 'estate-of-peace-1',
@@ -232,7 +283,7 @@ export const SEED_SECTIONS: ParkSection[] = [
     name: 'Plaza of Dignity 1',
     pageRef: 'Page 13',
     category: 'Family Estate',
-    isDigitized: false,
+    isDigitized: true,
     overviewPolygonCoords: poly([
       [506, 542],
       [620, 498],
@@ -240,9 +291,12 @@ export const SEED_SECTIONS: ParkSection[] = [
       [526, 614],
     ]),
     labelPosition: svgToLeaflet(576, 552),
-    bounds: OVERVIEW_BOUNDS,
+    bounds: [
+      [0, 0],
+      [640, 1000],
+    ],
     neighbors: [
-      { label: '← Estate of Peace 1', targetSectionId: 'estate-of-peace-1', position: [400, 50] },
+      { label: 'Connect to Page 07', targetSectionId: 'estate-of-peace-1', position: [468, 76] },
     ],
   },
 ]

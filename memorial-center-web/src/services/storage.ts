@@ -18,18 +18,26 @@ import type {
 } from '../types/schemas'
 
 export const STORAGE_KEYS = {
-  sections: 'mhz_v5_sections',
-  lots: 'mhz_v4_lots',
-  deceased: 'mhz_v4_deceased',
-  inquiries: 'mhz_v4_inquiries',
-  payments: 'mhz_v4_payments',
-  packages: 'mhz_v4_packages',
-  currentUser: 'mhz_v4_current_user',
+  sections: 'mhz_v9_sections',
+  lots: 'mhz_v9_lots',
+  deceased: 'mhz_v9_deceased',
+  inquiries: 'mhz_v9_inquiries',
+  payments: 'mhz_v9_payments',
+  packages: 'mhz_v9_packages',
+  currentUser: 'mhz_v9_current_user',
 } as const
 
 export type StorageKey = (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS]
 
+type LotOverride = Partial<
+  Pick<Lot, 'status' | 'price' | 'type' | 'dimensions' | 'notes' | 'tier' | 'hasTree'>
+>
+
+const ACTIVE_KEY_SET = new Set<string>(Object.values(STORAGE_KEYS))
+const SEED_LOT_BY_ID = new Map<string, Lot>(SEED_LOTS.map((lot) => [lot.id, lot]))
+
 const memoryStore = new Map<StorageKey, string>()
+const parsedCache = new Map<StorageKey, unknown>()
 
 function hasBrowserStorage(): boolean {
   return typeof window !== 'undefined' && Boolean(window.localStorage)
@@ -78,58 +86,170 @@ function getSeedForKey(key: StorageKey): unknown {
   }
 }
 
+function hydrateLots(overrides: Record<string, LotOverride>): Lot[] {
+  return SEED_LOTS.map((lot) => {
+    const patch = overrides[lot.id]
+    return patch ? { ...lot, ...patch } : { ...lot }
+  })
+}
+
+function computeLotOverrides(lots: Lot[]): Record<string, LotOverride> {
+  const diffs: Record<string, LotOverride> = {}
+  for (const lot of lots) {
+    const base = SEED_LOT_BY_ID.get(lot.id)
+    if (!base) continue
+
+    const patch: LotOverride = {}
+    let changed = false
+
+    if (lot.status !== base.status) {
+      patch.status = lot.status
+      changed = true
+    }
+    if (lot.price !== base.price) {
+      patch.price = lot.price
+      changed = true
+    }
+    if (lot.type !== base.type) {
+      patch.type = lot.type
+      changed = true
+    }
+    if (lot.dimensions !== base.dimensions) {
+      patch.dimensions = lot.dimensions
+      changed = true
+    }
+    if (lot.notes !== base.notes) {
+      patch.notes = lot.notes
+      changed = true
+    }
+    if (lot.tier !== base.tier) {
+      patch.tier = lot.tier
+      changed = true
+    }
+    if (lot.hasTree !== base.hasTree) {
+      patch.hasTree = lot.hasTree
+      changed = true
+    }
+
+    if (changed) {
+      diffs[lot.id] = patch
+    }
+  }
+  return diffs
+}
+
+function getInitialSerializedForKey(key: StorageKey): string {
+  if (key === STORAGE_KEYS.lots) {
+    return '{}'
+  }
+  return JSON.stringify(getSeedForKey(key))
+}
+
+function safeSetBrowserItem(key: StorageKey, serialized: string): void {
+  try {
+    window.localStorage.setItem(key, serialized)
+  } catch {
+    memoryStore.set(key, serialized)
+  }
+}
+
 export function ensureSeeded(): void {
   if (!hasBrowserStorage()) {
     for (const key of Object.values(STORAGE_KEYS)) {
       if (!memoryStore.has(key)) {
-        memoryStore.set(key, JSON.stringify(getSeedForKey(key)))
+        memoryStore.set(key, getInitialSerializedForKey(key))
       }
     }
     return
   }
 
+  // Purge stale legacy mhz_v* keys from previous app versions to free localStorage quota
+  const staleKeys: string[] = []
+  for (let i = 0; i < window.localStorage.length; i++) {
+    const existingKey = window.localStorage.key(i)
+    if (existingKey && existingKey.startsWith('mhz_v') && !ACTIVE_KEY_SET.has(existingKey)) {
+      staleKeys.push(existingKey)
+    }
+  }
+  for (const staleKey of staleKeys) {
+    window.localStorage.removeItem(staleKey)
+  }
+
   for (const key of Object.values(STORAGE_KEYS)) {
     if (window.localStorage.getItem(key) === null) {
-      window.localStorage.setItem(key, JSON.stringify(getSeedForKey(key)))
+      safeSetBrowserItem(key, getInitialSerializedForKey(key))
     }
   }
 }
 
 export function readStorage<T>(key: StorageKey): T {
   ensureSeeded()
-  if (!hasBrowserStorage()) {
-    const rawMem = memoryStore.get(key)
-    if (rawMem === undefined) {
-      const fallback = getSeedForKey(key) as T
-      memoryStore.set(key, JSON.stringify(fallback))
-      return fallback
-    }
-    return JSON.parse(rawMem) as T
+  if (parsedCache.has(key)) {
+    return parsedCache.get(key) as T
   }
 
-  const raw = window.localStorage.getItem(key)
+  const raw = hasBrowserStorage()
+    ? (window.localStorage.getItem(key) ?? memoryStore.get(key) ?? null)
+    : (memoryStore.get(key) ?? null)
+
+  if (key === STORAGE_KEYS.lots) {
+    let overrides: Record<string, LotOverride> = {}
+    if (raw !== null) {
+      try {
+        const parsed = JSON.parse(raw) as unknown
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          overrides = parsed as Record<string, LotOverride>
+        }
+      } catch {
+        overrides = {}
+      }
+    }
+    const hydrated = hydrateLots(overrides)
+    parsedCache.set(key, hydrated)
+    return hydrated as T
+  }
+
   if (raw === null) {
     const fallback = getSeedForKey(key) as T
-    window.localStorage.setItem(key, JSON.stringify(fallback))
+    const serialized = JSON.stringify(fallback)
+    if (hasBrowserStorage()) {
+      safeSetBrowserItem(key, serialized)
+    } else {
+      memoryStore.set(key, serialized)
+    }
+    parsedCache.set(key, fallback)
     return fallback
   }
 
   try {
-    return JSON.parse(raw) as T
+    const parsed = JSON.parse(raw) as T
+    parsedCache.set(key, parsed)
+    return parsed
   } catch {
     const fallback = getSeedForKey(key) as T
-    window.localStorage.setItem(key, JSON.stringify(fallback))
+    const serialized = JSON.stringify(fallback)
+    if (hasBrowserStorage()) {
+      safeSetBrowserItem(key, serialized)
+    } else {
+      memoryStore.set(key, serialized)
+    }
+    parsedCache.set(key, fallback)
     return fallback
   }
 }
 
 export function writeStorage<T>(key: StorageKey, value: T): void {
-  const serialized = JSON.stringify(value)
+  parsedCache.set(key, value)
+  const serialized =
+    key === STORAGE_KEYS.lots
+      ? JSON.stringify(computeLotOverrides(value as unknown as Lot[]))
+      : JSON.stringify(value)
+
   if (!hasBrowserStorage()) {
     memoryStore.set(key, serialized)
     return
   }
-  window.localStorage.setItem(key, serialized)
+  safeSetBrowserItem(key, serialized)
 }
 
 export function generateId(prefix: string): string {
@@ -142,15 +262,16 @@ export function generateId(prefix: string): string {
 
 export async function resetDemoData(): Promise<void> {
   await simulateLatency()
+  parsedCache.clear()
+  memoryStore.clear()
   if (!hasBrowserStorage()) {
-    memoryStore.clear()
     for (const key of Object.values(STORAGE_KEYS)) {
-      memoryStore.set(key, JSON.stringify(getSeedForKey(key)))
+      memoryStore.set(key, getInitialSerializedForKey(key))
     }
     return
   }
 
   for (const key of Object.values(STORAGE_KEYS)) {
-    window.localStorage.setItem(key, JSON.stringify(getSeedForKey(key)))
+    safeSetBrowserItem(key, getInitialSerializedForKey(key))
   }
 }
