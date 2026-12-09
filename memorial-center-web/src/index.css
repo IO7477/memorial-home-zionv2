@@ -21,3 +21,15 @@
   background: transparent;
   border: none;
 }
+
+/* Level 1 overview: label density by zoom (set on the map container) */
+[data-density='names'] .mhz-ov-badge,
+[data-density='names'] .mhz-ov-roundabout,
+[data-density='minimal'] .mhz-ov-label {
+  /* labels carry inline display styles */
+  display: none !important;
+}
+
+[data-density='minimal'] .mhz-ov-landmark {
+  transform: scale(0.82);
+}
