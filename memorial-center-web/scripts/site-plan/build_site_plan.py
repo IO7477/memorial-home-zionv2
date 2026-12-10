@@ -68,9 +68,62 @@ for q, poly in quads.items():
     sections[G.QUAD_TO_SECTION[q]] = biggest(inner.intersection(poly).difference(net['spoke_surface']))
 taken = unary_union(list(sections.values()))
 reserve = biggest(Polygon(G.RESERVE_CELL).intersection(G.GROUND).difference(blockers).difference(taken))
+# ------------------------------------------------------------ "Coming soon" sections (March 2026 sheets, no lots yet)
+leftover = G.GROUND.difference(blockers).difference(disk).difference(taken).difference(reserve)
+def lawn_at(pt):
+    return next(c for c in polys(leftover) if c.contains(Point(pt)))
+
+# Whole lawns: each sheet's roads/pathwalks match one lawn exactly.
+sections['memory-lawns-3'] = lawn_at((520, 1020))    # ML-3: block south of Memory Lawn 2
+sections['emerald-lawns-1'] = lawn_at((1040, 950))   # EL-1: Gardenia Dr, Orchids Rd and two pathwalks
+
+# Memory Lawn 6 / 6B share one lawn. On the sheets the blocks run in columns parallel to
+# Gardenia Drive; the column beside it holds 7 blocks of 6B (LO283-LO289) and 6 of ML-6
+# (LO290-LO295), so the boundary sits 7/13 of the way from the Estate of Peace pathwalk
+# to the roundabout, parallel to that pathwalk.
+ml6_lawn = lawn_at((812, 1018))
+gard = net['axes']['gardenia']
+peace = net['paths']['pw-peace']['axis']
+s_peace = gard.project(Point(peace.coords[-1]))
+s_ring = gard.project(Point(gard.coords[0])) + G.CIRCLE_W / 2
+split_pt = gard.interpolate(s_peace - (s_peace - s_ring) * 7 / 13)
+(px0, py0), (px1, py1) = peace.coords[0], peace.coords[-1]
+dl = math.hypot(px1 - px0, py1 - py0); dx, dy = (px1 - px0) / dl, (py1 - py0) / dl
+nx, ny = -dy, dx
+mid = peace.interpolate(0.5, normalized=True)
+if (mid.x - split_pt.x) * nx + (mid.y - split_pt.y) * ny < 0:
+    nx, ny = -nx, -ny                                  # normal points towards the 6B (south) side
+half = Polygon([(split_pt.x - dx * 900, split_pt.y - dy * 900), (split_pt.x + dx * 900, split_pt.y + dy * 900),
+                (split_pt.x + dx * 900 + nx * 900, split_pt.y + dy * 900 + ny * 900),
+                (split_pt.x - dx * 900 + nx * 900, split_pt.y - dy * 900 + ny * 900)])
+sections['memory-lawns-6b'] = biggest(ml6_lawn.intersection(half))
+sections['memory-lawns-6'] = biggest(ml6_lawn.difference(half))
+
+# Emerald Lawns 4 is only the Rose Lane / Tulip Drive corner of a larger lawn. Its sheet shows
+# 3 block columns x 6 block rows (L0846-L0869) of 2x10-lot blocks = 30 lots across, 12 rows deep.
+# Size it from the lot pitch of whole sections already traced (Memory Lawn 3: 1,000 lots;
+# Memory Lawn 5: 1,442 lots), keeping the sheet's 30:12 lot grid and a lot ratio of 1:2.2.
+lot_area = (sections['memory-lawns-3'].area / 1000 + sections['memory-lawns-5'].area / 1442) / 2
+lot_w = math.sqrt(lot_area / 2.2)
+el4_w, el4_h = 30 * lot_w, 12 * lot_w * 2.2
+rose = net['axes']['rose']
+(rx0, ry0), (rx1, ry1) = rose.coords[0], rose.coords[-1]
+rl = math.hypot(rx1 - rx0, ry1 - ry0); ux, uy = (rx1 - rx0) / rl, (ry1 - ry0) / rl   # along Rose, southwards
+ex, ey = -uy, ux                                                                     # perpendicular
+if ex < 0:
+    ex, ey = -ex, -ey                                                                # eastwards
+cx_, cy_ = rose.coords[-1]
+rw, tw = net['roads']['rose']['width'] / 2, net['roads']['tulip']['width'] / 2
+rect = Polygon([(cx_ + ex * rw, cy_ + ey * rw), (cx_ + ex * (rw + el4_w), cy_ + ey * (rw + el4_w)),
+                (cx_ + ex * (rw + el4_w) - ux * (tw + el4_h), cy_ + ey * (rw + el4_w) - uy * (tw + el4_h)),
+                (cx_ + ex * rw - ux * (tw + el4_h), cy_ + ey * rw - uy * (tw + el4_h))])
+sections['emerald-lawns-4'] = biggest(lawn_at((1392, 992)).intersection(rect))
+print('lot pitch (photo px): %.2f x %.2f; Emerald Lawns 4 box %.0f x %.0f' % (lot_w, lot_w * 2.2, el4_w, el4_h))
+taken = unary_union(list(sections.values()))
+
 # Context lawns = whatever ground is left, split naturally by roads and paths (no hand-drawn seams)
 free = G.GROUND.difference(blockers).difference(disk).difference(taken).difference(reserve)
-NAMED = {'Memory Lawns 6-A / 6-B': (800, 1100), 'Emerald Lawns 1': (1040, 950), 'utility': (1200, 1190)}
+NAMED = {'utility': (1200, 1190)}
 context = {}
 for i, comp in enumerate(sorted(polys(free), key=lambda p: -p.area)):
     if comp.area < 30:
@@ -105,10 +158,19 @@ for band in TREE_BANDS:
                 continue
             sx, sy = T(x, y); trees.append((sx, sy, random.uniform(7, 12.5)))
 
+# Optional italic names for unnamed lawns.
+# 'lawn' = put the label at the visual centre of the lawn containing the seed point;
+# 'at'   = fixed position (sheet-only knowledge, e.g. two sections sharing one lawn).
+CONTEXT_LABELS = []  # every named lawn is now a section (labelled by the app)
 ctx_labels = []
-for name, g in ctx_s.items():
-    if name[0].isupper():
-        pt = polylabel(biggest(g), tolerance=0.5); ctx_labels.append((name, pt.x, pt.y))
+for text, mode, pt in CONTEXT_LABELS:
+    if mode == 'lawn':
+        comp = next(g for g in context.values() if g.contains(Point(pt)))
+        c = polylabel(biggest(tg(comp)), tolerance=0.5)
+        ctx_labels.append((text, c.x, c.y))
+    else:
+        x, y = T(*pt)
+        ctx_labels.append((text, x, y))
 admin_bldg = Polygon([T(240, 676), T(282, 660), T(292, 692), T(250, 708)])
 chapel_bldg = Polygon([T(318, 818), T(362, 806), T(378, 846), T(334, 860)])
 ux, uy = T(1190, 1190)
@@ -140,7 +202,7 @@ BASE = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 800" width=
   <g fill="#FFFFFF" stroke="#BAC6BF" stroke-width="0.9"><path d="{path_d(tg(G.ADMIN_PAD))}"/><path d="{path_d(tg(G.CHAPEL_PAD))}"/></g>
   <g fill="#F6EFE0" stroke="#C5A059" stroke-width="0.9"><path d="{path_d(admin_bldg)}"/><path d="{path_d(chapel_bldg)}"/></g>
   <path d="{line_d([T(*p) for p in G.PROPERTY_LINE])}" fill="none" stroke="#5E7266" stroke-width="0.9" stroke-dasharray="14 3 2 3"/>
-  {''.join(f'<text class="ctx" x="{f(x)}" y="{f(y + 2)}">{n}</text>' for n, x, y in ctx_labels)}
+  {''.join(f'<text class="ctx" x="{f(x)}" y="{f(y + 2)}"{" font-size=\"6px\"" if len(n) > 14 else ""}>{n}</text>' for n, x, y in ctx_labels)}
   <text class="ctx" x="{f(ux)}" y="{f(uy)}" transform="rotate(-21 {f(ux)} {f(uy)})">Utility Block</text>
   <g transform="translate(942, 74)">
     <circle r="22" fill="#FFFFFF" stroke="#D8E0DC" stroke-width="1.5"/>
@@ -363,6 +425,8 @@ out['eternal-lawns-4']['label'] = bis('E', 'S')
 out['eternal-lawns-2-west']['label'] = bis('S', 'W')
 out['memory-lawns-1']['label'] = [round(v, 1) for v in T(432, 668)]
 out['memory-lawns-5']['label'] = [round(v, 1) for v in T(604, 598)]
+out['memory-lawns-3']['label'] = [round(v, 1) for v in T(572, 1040)]
+out['memory-lawns-6b']['label'] = [round(v, 1) for v in T(822, 1168)]
 
 p = ROOT / 'src/data/sections.ts'
 src = p.read_text()

@@ -110,7 +110,7 @@ export function DeceasedLocatorPage() {
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Enter a name, section, or lot code (e.g. Memory Lawns 1 or L0001-A)"
+            placeholder="Enter a name, section, or lot code (e.g. Memory Lawn 1 or L0001-A)"
             className="w-full rounded-xl border py-3 pl-11 pr-10 text-sm sm:text-base outline-none"
             style={{
               backgroundColor: 'var(--color-surface-canvas)',
@@ -233,7 +233,7 @@ export function DeceasedLocatorPage() {
             No memorial records matched &ldquo;{trimmedQuery}&rdquo;
           </p>
           <p className="mt-1 text-sm" style={{ color: 'var(--color-ink-secondary)' }}>
-            Try searching by surname alone, section name (Memory Lawns 1 or Estate of Peace 1), or lot code.
+            Try searching by surname alone, section name (Memory Lawn 1 or Estate of Peace 1), or lot code.
           </p>
           <button
             type="button"

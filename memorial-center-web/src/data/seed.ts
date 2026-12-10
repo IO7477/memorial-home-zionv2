@@ -9,6 +9,8 @@ import type {
   User,
 } from '../types/schemas'
 import { SEED_SECTIONS } from './sections'
+import { EMERALD_LAWNS_1_BLOCKS } from './sections/emeraldLawns1'
+import { EMERALD_LAWNS_4_BLOCKS } from './sections/emeraldLawns4'
 import { ESTATE_OF_PEACE_1_BLOCKS } from './sections/estateOfPeace1'
 import { ETERNAL_LAWNS_2_EAST_BLOCKS } from './sections/eternalLawns2East'
 import { ETERNAL_LAWNS_2_WEST_BLOCKS } from './sections/eternalLawns2West'
@@ -17,8 +19,11 @@ import { ETERNAL_LAWNS_4_BLOCKS } from './sections/eternalLawns4'
 import { GENTLE_ACRES_LAWNS_1_BLOCKS } from './sections/gentleAcresLawns1'
 import { MEMORY_LAWNS_1_BLOCKS } from './sections/memoryLawns1'
 import { MEMORY_LAWNS_2_BLOCKS } from './sections/memoryLawns2'
+import { MEMORY_LAWNS_3_BLOCKS } from './sections/memoryLawns3'
 import { MEMORY_LAWNS_4_BLOCKS } from './sections/memoryLawns4'
 import { MEMORY_LAWNS_5_BLOCKS } from './sections/memoryLawns5'
+import { MEMORY_LAWNS_6_BLOCKS } from './sections/memoryLawns6'
+import { MEMORY_LAWNS_6B_BLOCKS } from './sections/memoryLawns6b'
 import { PLAZA_OF_DIGNITY_1_BLOCKS } from './sections/plazaOfDignity1'
 import { PLAZA_OF_HOPE_1_BLOCKS } from './sections/plazaOfHope1'
 
@@ -58,8 +63,11 @@ export const SEED_USERS: User[] = [
 export const SEED_BLOCKS: LotBlock[] = [
   ...MEMORY_LAWNS_1_BLOCKS,
   ...MEMORY_LAWNS_2_BLOCKS,
+  ...MEMORY_LAWNS_3_BLOCKS,
   ...MEMORY_LAWNS_4_BLOCKS,
   ...MEMORY_LAWNS_5_BLOCKS,
+  ...MEMORY_LAWNS_6_BLOCKS,
+  ...MEMORY_LAWNS_6B_BLOCKS,
   ...ETERNAL_LAWNS_2_WEST_BLOCKS,
   ...ETERNAL_LAWNS_2_EAST_BLOCKS,
   ...ETERNAL_LAWNS_3_BLOCKS,
@@ -68,6 +76,8 @@ export const SEED_BLOCKS: LotBlock[] = [
   ...PLAZA_OF_DIGNITY_1_BLOCKS,
   ...GENTLE_ACRES_LAWNS_1_BLOCKS,
   ...PLAZA_OF_HOPE_1_BLOCKS,
+  ...EMERALD_LAWNS_1_BLOCKS,
+  ...EMERALD_LAWNS_4_BLOCKS,
 ]
 
 const sectionNamesById = new Map(SEED_SECTIONS.map((sec) => [sec.id, sec.name]))

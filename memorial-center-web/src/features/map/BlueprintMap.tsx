@@ -59,7 +59,6 @@ export function BlueprintMap({
   const lotsLayerRef = useRef<L.LayerGroup | null>(null)
   const blockLabelsLayerRef = useRef<L.LayerGroup | null>(null)
   const slotLabelsLayerRef = useRef<L.LayerGroup | null>(null)
-  const neighborsLayerRef = useRef<L.LayerGroup | null>(null)
   const polygonsByIdRef = useRef<Map<string, L.Polygon>>(new Map())
   const isBlockPickerOpenRef = useRef(isBlockPickerOpen)
   const modeRef = useRef(mode)
@@ -82,7 +81,9 @@ export function BlueprintMap({
     modeRef.current = mode
   }, [mode])
 
-  const activeBounds = useMemo(() => section?.bounds ?? MAP_BOUNDS, [section])
+  // Keyed by value: a refetched section object with the same bounds must not rebuild the map.
+  const boundsKey = JSON.stringify(section?.bounds ?? MAP_BOUNDS)
+  const activeBounds = useMemo(() => JSON.parse(boundsKey) as typeof MAP_BOUNDS, [boundsKey])
 
   const {
     data: lots = [],
@@ -203,7 +204,6 @@ export function BlueprintMap({
     const lotsLayer = L.layerGroup().addTo(map)
     const blockLabelsLayer = L.layerGroup().addTo(map)
     const slotLabelsLayer = L.layerGroup().addTo(map)
-    const neighborsLayer = L.layerGroup().addTo(map)
     const polygonsMap = polygonsByIdRef.current
 
     map.fitBounds(activeBounds, { padding: [24, 24] })
@@ -232,7 +232,6 @@ export function BlueprintMap({
     lotsLayerRef.current = lotsLayer
     blockLabelsLayerRef.current = blockLabelsLayer
     slotLabelsLayerRef.current = slotLabelsLayer
-    neighborsLayerRef.current = neighborsLayer
     setMapInstance(map)
 
     const resizeObserver =
@@ -252,7 +251,6 @@ export function BlueprintMap({
       lotsLayerRef.current = null
       blockLabelsLayerRef.current = null
       slotLabelsLayerRef.current = null
-      neighborsLayerRef.current = null
       mapRef.current = null
       setMapInstance(null)
       setHoveredLot(null)
@@ -309,7 +307,7 @@ export function BlueprintMap({
         }),
       }).addTo(blockLabelsLayer)
     }
-  }, [lots, lotGeometryIndex])
+  }, [lots, lotGeometryIndex, mapInstance])
 
   // Effect 2: Update Canvas polygon styles in-place on filter, selection, or mode changes
   useEffect(() => {
@@ -328,7 +326,7 @@ export function BlueprintMap({
         getLotPolygonStyle(lot, mode, { isDimmed, isSelected, isHighlighted }),
       )
     }
-  }, [lots, matchingIds, selectedLotId, highlightedLotId, mode, isBlockPickerOpen])
+  }, [lots, matchingIds, selectedLotId, highlightedLotId, mode, isBlockPickerOpen, mapInstance])
 
   // Effect 3: Render slot letters strictly within the visible viewport when zoomed in
   useEffect(() => {
@@ -359,49 +357,29 @@ export function BlueprintMap({
     }
   }, [lotGeometryIndex, matchingIds, zoomLevel, viewportTick, isBlockPickerOpen])
 
-  // Render compact edge adjacent page connectors ("Connect to Page XX")
-  useEffect(() => {
-    const layer = neighborsLayerRef.current
-    if (!layer) return
-
-    layer.clearLayers()
-
-    if (!section || section.neighbors.length === 0) return
-
+  // Adjacent sections are listed in an overlay (see render) rather than pinned to the
+  // blueprint, so the buttons never overlap however small the section is drawn.
+  const neighborLinks = useMemo(() => {
+    if (!section) return []
     const sectionsById = new Map(allSections.map((item) => [item.id, item]))
-
-    for (const neighbor of section.neighbors) {
+    return section.neighbors.map((neighbor) => {
       const target = sectionsById.get(neighbor.targetSectionId)
-      const isDigitized = target?.isDigitized ?? false
-      const shortText = target ? `Connect to ${target.pageRef}` : neighbor.label
-      const fullTitle = target ? `${shortText} (${target.name})` : neighbor.label
+      return {
+        id: neighbor.targetSectionId,
+        name: target?.name ?? neighbor.label,
+        pageRef: target?.pageRef ?? 'Upcoming',
+        isDigitized: target?.isDigitized ?? false,
+      }
+    })
+  }, [section, allSections])
 
-      const marker = L.marker(neighbor.position, {
-        icon: L.divIcon({
-          className: 'mhz-div-icon',
-          iconSize: [142, 24],
-          iconAnchor: [71, 12],
-          html: `<button type="button" title="${fullTitle}" style="display:inline-flex;align-items:center;justify-content:center;width:142px;padding:3px 10px;border-radius:9999px;background:${
-            isDigitized ? '#2E5E4E' : 'rgba(255,255,255,0.94)'
-          };color:${isDigitized ? '#FFFFFF' : '#525B60'};border:1.5px solid ${
-            isDigitized ? '#C5A059' : '#CBD5E1'
-          };font-family:var(--font-sans);font-size:11px;font-weight:600;line-height:1.2;box-shadow:0 1px 4px rgba(0,0,0,0.12);cursor:pointer;white-space:nowrap;">${shortText}</button>`,
-        }),
-      })
-
-      marker.on('click', () => {
-        if (isDigitized && onNavigateSection) {
-          onNavigateSection(neighbor.targetSectionId)
-        } else {
-          setNeighborNotice(
-            `${target?.name ?? neighbor.label} (${target?.pageRef ?? 'Upcoming'}) is scheduled for blueprint digitization.`,
-          )
-        }
-      })
-
-      marker.addTo(layer)
+  function handleNeighborClick(link: (typeof neighborLinks)[number]) {
+    if (link.isDigitized && onNavigateSection) {
+      onNavigateSection(link.id)
+    } else {
+      setNeighborNotice(`${link.name} (${link.pageRef}) is scheduled for blueprint digitization.`)
     }
-  }, [section, allSections, onNavigateSection])
+  }
 
   // Auto-select, fly to, and SVG-pulse highlight lot when highlightedLotId is set
   useEffect(() => {
@@ -507,6 +485,36 @@ export function BlueprintMap({
             className="h-full w-full"
             aria-label="Memorial Home Zion interactive blueprint map"
           />
+
+          {neighborLinks.length > 0 && (
+            <nav
+              aria-label="Adjacent sections"
+              className="pointer-events-none absolute right-3 top-3 z-[390] flex max-w-[min(70%,520px)] flex-wrap items-center justify-end gap-1.5"
+            >
+              <span
+                className="pointer-events-none rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em]"
+                style={{ backgroundColor: 'rgba(255,255,255,0.88)', color: 'var(--color-ink-secondary)' }}
+              >
+                Next to
+              </span>
+              {neighborLinks.map((link) => (
+                <button
+                  key={link.id}
+                  type="button"
+                  title={`${link.name} (${link.pageRef})`}
+                  onClick={() => handleNeighborClick(link)}
+                  className="pointer-events-auto inline-flex items-center rounded-full border px-2.5 py-1 text-[11px] font-semibold leading-tight shadow-sm cursor-pointer whitespace-nowrap"
+                  style={
+                    link.isDigitized
+                      ? { backgroundColor: '#2E5E4E', color: '#FFFFFF', borderColor: '#C5A059' }
+                      : { backgroundColor: 'rgba(255,255,255,0.94)', color: '#525B60', borderColor: '#CBD5E1' }
+                  }
+                >
+                  {link.name}
+                </button>
+              ))}
+            </nav>
+          )}
 
           {/* Conditional Filter Empty / Neighbor Notice Banners */}
           {showTopNotices && (

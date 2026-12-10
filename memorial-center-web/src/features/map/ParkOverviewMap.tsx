@@ -28,18 +28,23 @@ const OVERVIEW_FIT_BOUNDS: L.LatLngBoundsExpression = [
 ]
 
 const SHORT_SECTION_LABELS: Record<string, string> = {
-  'memory-lawns-1': 'Memory Lawns 1',
-  'memory-lawns-2': 'Memory Lawns 2',
-  'memory-lawns-4': 'Memory Lawns 4',
-  'memory-lawns-5': 'Memory Lawns 5',
+  'memory-lawns-1': 'Memory Lawn 1',
+  'memory-lawns-2': 'Memory Lawn 2',
+  'memory-lawns-4': 'Memory Lawn 4',
+  'memory-lawns-5': 'Memory Lawn 5',
   'estate-of-peace-1': 'Estate of Peace 1',
-  'eternal-lawns-2-west': 'Eternal 2S',
-  'eternal-lawns-2-east': 'Eternal 2N',
+  'eternal-lawns-2-west': 'Eternal 1',
+  'eternal-lawns-2-east': 'Eternal 2',
   'eternal-lawns-3': 'Eternal 3',
   'eternal-lawns-4': 'Eternal 4',
   'plaza-of-dignity-1': 'Plaza of Dignity',
   'gentle-acres-lawns-1': 'Gentle Acres',
   'plaza-of-hope-1': 'Plaza of Hope',
+  'memory-lawns-3': 'Memory Lawn 3',
+  'memory-lawns-6': 'Memory Lawn 6',
+  'memory-lawns-6b': 'Memory Lawn 6B',
+  'emerald-lawns-1': 'Emerald Lawn 1',
+  'emerald-lawns-4': 'Emerald Lawns 4',
 }
 
 /** Roundabout quadrants are small: show a shorter badge so the four labels don't collide. */

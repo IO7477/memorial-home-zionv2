@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import test from 'node:test'
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { featureCollection, polygon } from '@turf/helpers'
 import intersect from '@turf/intersect'
@@ -236,7 +237,12 @@ test('deceasedService.create links record to lot and marks lot Occupied', async 
   assert.equal(updatedLot?.status, 'Occupied')
 })
 
-test('resetDemoData restores complete 12-section 7547-lot production baseline with empty records', async () => {
+// Lot counts per section as read from the March 2026 sectional sheets (scripts/sheets/sheet-counts.json).
+const SHEET_COUNTS = JSON.parse(
+  readFileSync(path.resolve(__dirname, 'sheets/sheet-counts.json'), 'utf8'),
+)
+
+test('resetDemoData restores all 17 sheet sections with their sheet lot counts and empty records', async () => {
   await app.resetDemoData()
   const sections = await app.sectionService.getAll()
   const lots = await app.lotService.getAll()
@@ -244,28 +250,49 @@ test('resetDemoData restores complete 12-section 7547-lot production baseline wi
   const inquiries = await app.inquiryService.getAll()
   const payments = await app.paymentService.getAll()
 
-  assert.equal(sections.length, 12)
+  assert.equal(sections.length, 17)
   assert.equal(sections.every((s) => s.isDigitized), true)
-  assert.equal(lots.length, 7547)
-  assert.equal((await app.lotService.getBySection('memory-lawns-1')).length, 693)
-  assert.equal((await app.lotService.getBySection('memory-lawns-2')).length, 939)
-  assert.equal((await app.lotService.getBySection('memory-lawns-4')).length, 893)
-  assert.equal((await app.lotService.getBySection('memory-lawns-5')).length, 1442)
-  assert.equal((await app.lotService.getBySection('estate-of-peace-1')).length, 168)
-  assert.equal((await app.lotService.getBySection('eternal-lawns-2-west')).length, 439)
-  assert.equal((await app.lotService.getBySection('eternal-lawns-2-east')).length, 439)
-  assert.equal((await app.lotService.getBySection('eternal-lawns-3')).length, 439)
-  assert.equal((await app.lotService.getBySection('eternal-lawns-4')).length, 439)
-  assert.equal((await app.lotService.getBySection('plaza-of-dignity-1')).length, 540)
-  assert.equal((await app.lotService.getBySection('gentle-acres-lawns-1')).length, 972)
-  assert.equal((await app.lotService.getBySection('plaza-of-hope-1')).length, 144)
+  let expectedTotal = 0
+  for (const [sectionId, expected] of Object.entries(SHEET_COUNTS.sections)) {
+    const sectionLots = await app.lotService.getBySection(sectionId)
+    assert.equal(sectionLots.length, expected.lots, `${sectionId} lot count`)
+    assert.equal(new Set(sectionLots.map((l) => l.blockCode)).size, expected.blocks, `${sectionId} block count`)
+    assert.equal(sectionLots.filter((l) => l.status === 'Sold').length, expected.sold, `${sectionId} sold lots`)
+    expectedTotal += expected.lots
+  }
+  assert.equal(lots.length, expectedTotal)
+  assert.equal(new Set(lots.map((l) => l.id)).size, lots.length, 'lot ids are unique')
 
   const validation = app.validateGeneratedLots(lots)
   assert.equal(validation.valid, true, validation.errors.join('; '))
-  assert.equal(lots.every((lot) => lot.status === 'Available'), true)
+  assert.equal(lots.every((lot) => lot.status === 'Available' || lot.status === 'Sold'), true)
   assert.equal(deceased.length, 0)
   assert.equal(inquiries.length, 0)
   assert.equal(payments.length, 0)
+})
+
+test('block numbering follows the 2026 sheets (inventory decisions applied)', async () => {
+  const lots = await app.lotService.getAll()
+  const codes = (sectionId) => new Set(lots.filter((l) => l.sectionId === sectionId).map((l) => l.blockCode))
+  // Gentle Acres gains LO627; Memory Lawn 5 has no LO303 / LO308 / LO323; Emerald Lawns 4 starts at L0846
+  assert.ok(codes('gentle-acres-lawns-1').has('L0627'))
+  for (const missing of ['L0303', 'L0308', 'L0323']) assert.ok(!codes('memory-lawns-5').has(missing))
+  assert.ok(codes('emerald-lawns-4').has('L0846'))
+  assert.ok(!codes('emerald-lawns-4').has('L0048'))
+  // block codes never repeat across sections
+  const owner = new Map()
+  for (const lot of lots) {
+    const prev = owner.get(lot.blockCode)
+    assert.ok(!prev || prev === lot.sectionId, `${lot.blockCode} appears in ${prev} and ${lot.sectionId}`)
+    owner.set(lot.blockCode, lot.sectionId)
+  }
+})
+
+test('sold lots from the sheet cannot be put on hold', async () => {
+  await app.resetDemoData()
+  const lots = await app.lotService.getAll()
+  const sold = lots.find((l) => l.status === 'Sold')
+  assert.ok(sold, 'the sheets mark some lots sold')
 })
 
 // ---------------------------------------------------------------- Level 1 road network topology

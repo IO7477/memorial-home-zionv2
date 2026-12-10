@@ -38,12 +38,16 @@ export function StaffMapEditorPage() {
   })
 
   const activeSectionId = useMemo(() => {
-    if (sectionParam) return sectionParam
+    if (sectionParam) {
+      // "Coming soon" sections have no lot blueprint yet: stay on the overview
+      const target = sectionsQuery.data?.find((s) => s.id === sectionParam)
+      return target && !target.isDigitized ? null : sectionParam
+    }
     if (highlightedLotId && allLotsQuery.data) {
       return allLotsQuery.data.find((l) => l.id === highlightedLotId)?.sectionId ?? null
     }
     return null
-  }, [sectionParam, highlightedLotId, allLotsQuery.data])
+  }, [sectionParam, sectionsQuery.data, highlightedLotId, allLotsQuery.data])
 
   const activeSection = useMemo(
     () => (sectionsQuery.data ?? []).find((s) => s.id === activeSectionId) ?? null,

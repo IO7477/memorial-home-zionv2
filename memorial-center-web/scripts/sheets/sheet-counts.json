@@ -1,0 +1,90 @@
+{
+  "source": "Rosales - Section Map March 2026.PDF",
+  "sections": {
+    "emerald-lawns-1": {
+      "blocks": 73,
+      "lots": 1260,
+      "sold": 0
+    },
+    "emerald-lawns-4": {
+      "blocks": 18,
+      "lots": 267,
+      "sold": 0
+    },
+    "estate-of-peace-1": {
+      "blocks": 14,
+      "lots": 168,
+      "sold": 78
+    },
+    "eternal-lawns-2-east": {
+      "blocks": 28,
+      "lots": 439,
+      "sold": 33
+    },
+    "eternal-lawns-2-west": {
+      "blocks": 28,
+      "lots": 439,
+      "sold": 65
+    },
+    "eternal-lawns-3": {
+      "blocks": 28,
+      "lots": 439,
+      "sold": 25
+    },
+    "eternal-lawns-4": {
+      "blocks": 28,
+      "lots": 439,
+      "sold": 13
+    },
+    "gentle-acres-lawns-1": {
+      "blocks": 66,
+      "lots": 977,
+      "sold": 0
+    },
+    "memory-lawns-1": {
+      "blocks": 44,
+      "lots": 700,
+      "sold": 66
+    },
+    "memory-lawns-2": {
+      "blocks": 55,
+      "lots": 939,
+      "sold": 30
+    },
+    "memory-lawns-3": {
+      "blocks": 50,
+      "lots": 817,
+      "sold": 0
+    },
+    "memory-lawns-4": {
+      "blocks": 56,
+      "lots": 895,
+      "sold": 25
+    },
+    "memory-lawns-5": {
+      "blocks": 78,
+      "lots": 1442,
+      "sold": 123
+    },
+    "memory-lawns-6": {
+      "blocks": 53,
+      "lots": 918,
+      "sold": 0
+    },
+    "memory-lawns-6b": {
+      "blocks": 37,
+      "lots": 665,
+      "sold": 0
+    },
+    "plaza-of-dignity-1": {
+      "blocks": 30,
+      "lots": 540,
+      "sold": 21
+    },
+    "plaza-of-hope-1": {
+      "blocks": 8,
+      "lots": 144,
+      "sold": 36
+    }
+  }
+}
