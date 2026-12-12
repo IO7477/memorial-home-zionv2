@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
 import { animate } from 'animejs'
-import L from 'leaflet'
-import { Info, LocateFixed, Minus, Plus, RotateCcw, Trees, X } from 'lucide-react'
+import maplibregl, { type MapGeoJSONFeature, type GeoJSONSource, type Map as MapLibreMap } from 'maplibre-gl'
+import type { Feature, FeatureCollection, Point, Polygon } from 'geojson'
+import { Compass, Info, LocateFixed, Minus, Plus, RotateCcw, Trees, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { StatusBadge } from '../../components/StatusBadge'
-import { SITE_PLAN_BASE_URI, SITE_PLAN_LABELS_URI } from '../../data/parkSitePlanArt'
-import { OVERVIEW_BOUNDS, svgToLeaflet } from '../../data/sections'
+import { SECTION_FITS } from '../../data/sectionFits'
+import { svgToLeaflet } from '../../data/sections'
 import { lotService } from '../../services/lotService'
 import { sectionService } from '../../services/sectionService'
 import type { CoordinatePair, Lot, LotTier, ParkSection } from '../../types/schemas'
@@ -21,7 +22,9 @@ import {
 import { MapFilterBar } from './MapFilterBar'
 import { MapLegend } from './MapLegend'
 import { computeConvexHull, projectSectionLotsToOverview } from './overviewProjection'
-import { createParkNetworkLayer, createSitePlanPanes, SITE_PLAN_PANES } from './parkNetworkLayer'
+import { MAX_BOX, OVERVIEW_BOX, simplePolygon, simpleToLngLat, type LngLat } from './parkMapGeo'
+import { animateCamera, enterElements, pulseLine, revealFeatures, type MotionHandle } from './parkMapMotion'
+import { addParkImages, BLOCK_LAYERS, createParkStyle, LOT_LAYERS, ROAD_LAYERS, SECTION_LAYERS } from './parkMapStyle'
 import { SectionalHeaderBar } from './SectionalHeaderBar'
 
 interface UnifiedParkMapProps {
@@ -35,23 +38,25 @@ interface UnifiedParkMapProps {
 
 interface BlockSummary {
   blockCode: string
+  featureId: number
   lots: Lot[]
   totalCount: number
   availableCount: number
-  bounds: L.LatLngBounds
+  /** All plot corners, in map [lng, lat]. */
+  points: LngLat[]
   center: CoordinatePair
   footprintCoords: CoordinatePair[]
   representativeLot: Lot
 }
 
+interface LotPlacement {
+  lot: Lot
+  featureId: number
+  center: CoordinatePair
+}
+
 const EMPTY_SECTIONS: ParkSection[] = []
 const EMPTY_LOTS: Lot[] = []
-
-/** Park footprint on the 1000x800 site-plan sheet; the default view frames this. */
-const OVERVIEW_FIT_BOUNDS: L.LatLngBoundsExpression = [
-  [95, 0],
-  [705, 1000],
-]
 
 const SHORT_SECTION_LABELS: Record<string, string> = {
   'memory-lawns-1': 'Memory Lawn 1',
@@ -80,12 +85,18 @@ const COMPACT_BADGE_SECTION_IDS = new Set([
   'eternal-lawns-4',
 ])
 
-const LANDMARK_MARKERS: Array<{ id: string; label: string; coords: [number, number] }> = [
+const LANDMARK_MARKERS: Array<{ id: string; label: string; coords: CoordinatePair }> = [
   { id: 'lm-admin', label: 'Admin Office', coords: svgToLeaflet(104, 318) },
   { id: 'lm-gate', label: 'Main Gate', coords: svgToLeaflet(112, 372) },
   { id: 'lm-chapel', label: 'Chapel', coords: svgToLeaflet(224, 470) },
   { id: 'lm-reserve', label: 'Reserve Area', coords: svgToLeaflet(860.5, 446.1) },
 ]
+
+const MAX_ZOOM = 17.5
+const OVERVIEW_PADDING = 16
+const SECTION_PADDING = 40
+const BLOCK_PADDING = 72
+const BLOCK_ZOOM_GAIN = 1.7
 
 function getDominantTier(lotsInBlock: Lot[]): LotTier {
   const counts = new Map<LotTier, number>()
@@ -103,6 +114,98 @@ function getDominantTier(lotsInBlock: Lot[]): LotTier {
   return bestTier
 }
 
+/**
+ * Bearing that turns a section's block rows square to the screen: the sheet's row direction,
+ * snapped to the nearest quarter turn so the map never rotates by more than 45°.
+ */
+function sectionBearing(sectionId: string | null): number {
+  const fit = sectionId ? SECTION_FITS[sectionId] : undefined
+  if (!fit) return 0
+  const angle = (Math.atan2(fit[3], fit[0]) * 180) / Math.PI // clockwise on screen (SVG y is down)
+  return ((angle % 90) + 135) % 90 - 45
+}
+
+/** Camera that fits points on screen at a bearing (Web Mercator is ~linear around 0°/0°). */
+function fitCamera(
+  map: MapLibreMap,
+  points: LngLat[],
+  { bearing = 0, padding = 24, maxZoom = MAX_ZOOM }: { bearing?: number; padding?: number; maxZoom?: number } = {},
+) {
+  const rad = (bearing * Math.PI) / 180
+  const cos = Math.cos(rad)
+  const sin = Math.sin(rad)
+  let minX = Infinity
+  let minY = Infinity
+  let maxX = -Infinity
+  let maxY = -Infinity
+  for (const [x, y] of points) {
+    // screen axes: x right, y down; content turns counter-clockwise by the bearing
+    const sx = x * cos - y * sin
+    const sy = -(x * sin + y * cos)
+    if (sx < minX) minX = sx
+    if (sx > maxX) maxX = sx
+    if (sy < minY) minY = sy
+    if (sy > maxY) maxY = sy
+  }
+  const container = map.getContainer()
+  const w = Math.max(1, container.clientWidth - padding * 2)
+  const h = Math.max(1, container.clientHeight - padding * 2)
+  const pxPerDeg = Math.min(w / Math.max(maxX - minX, 1e-9), h / Math.max(maxY - minY, 1e-9))
+  const zoom = Math.min(maxZoom, Math.log2((pxPerDeg * 360) / 512))
+  const cx = (minX + maxX) / 2
+  const cy = -(minY + maxY) / 2
+  return {
+    center: [cx * cos + cy * sin, -cx * sin + cy * cos] as [number, number],
+    zoom,
+    bearing,
+    pitch: 0,
+  }
+}
+
+function lotFeatureProps(lot: Lot, mode: MapMode) {
+  const style = getLotPolygonStyle(lot, mode, { isDimmed: false, isSelected: false, isHighlighted: false })
+  const dashText = style.dashArray ? String(style.dashArray) : ''
+  const dash = !dashText
+    ? 'solid'
+    : dashText.startsWith('6')
+      ? 'reserved'
+      : dashText.startsWith('8')
+        ? 'occupied'
+        : dashText.startsWith('2')
+          ? 'maintenance'
+          : 'unavailable'
+  return {
+    fill: style.fillColor ?? '#3A7D5C',
+    stroke: style.color ?? '#265940',
+    weight: style.weight ?? 1.5,
+    fillOpacity: style.fillOpacity ?? 0.42,
+    available: lot.status === 'Available',
+    dash,
+  }
+}
+
+function sectionLabelHtml(section: ParkSection, availableCount: number): string {
+  const shortLabel = SHORT_SECTION_LABELS[section.id] ?? section.name
+  const isCompact = COMPACT_BADGE_SECTION_IDS.has(section.id)
+  const badgeText = section.isDigitized
+    ? `${availableCount} ${isCompact ? 'avail.' : 'Available'}`
+    : 'Coming Soon'
+  const badgeBg = section.isDigitized ? '#2E5E4E' : 'rgba(255, 255, 255, 0.92)'
+  const badgeColor = section.isDigitized ? '#FFFFFF' : '#525B60'
+  const badgeBorder = section.isDigitized ? '#C5A059' : '#CBD5E1'
+  return `<div class="mhz-ov-label${isCompact ? ' mhz-ov-roundabout' : ''}" style="display:flex;flex-direction:column;align-items:center;gap:1.5px;pointer-events:none;width:110px;">
+    <span style="padding:1px 5px;border-radius:4px;background:rgba(255,255,255,0.92);color:#1A1D20;font-family:var(--font-sans);font-size:9.5px;font-weight:700;line-height:1.2;box-shadow:0 1px 2px rgba(0,0,0,0.12);white-space:nowrap;">${shortLabel}</span>
+    <span class="mhz-ov-badge" style="padding:0.5px 5px;border-radius:9999px;background:${badgeBg};color:${badgeColor};border:1px solid ${badgeBorder};font-family:var(--font-mono);font-size:8.5px;font-weight:600;line-height:1.25;white-space:nowrap;">${badgeText}</span>
+  </div>`
+}
+
+function markerElement(html: string): HTMLDivElement {
+  const el = document.createElement('div')
+  el.className = 'mhz-map-marker'
+  el.innerHTML = html
+  return el
+}
+
 export function UnifiedParkMap({
   mode,
   activeSectionId,
@@ -112,27 +215,23 @@ export function UnifiedParkMap({
   renderInspectorFooter,
 }: UnifiedParkMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
-  const mapRef = useRef<L.Map | null>(null)
-  const landmarksLayerRef = useRef<L.LayerGroup | null>(null)
-  const sectionsLayerRef = useRef<L.LayerGroup | null>(null)
-  const blocksLayerRef = useRef<L.LayerGroup | null>(null)
-  const blockLabelsLayerRef = useRef<L.LayerGroup | null>(null)
-  const lotsLayerRef = useRef<L.LayerGroup | null>(null)
-  const treeMarkersLayerRef = useRef<L.LayerGroup | null>(null)
-  const slotLabelsLayerRef = useRef<L.LayerGroup | null>(null)
-  const blockPolygonsByCodeRef = useRef<Map<string, L.Polygon>>(new Map())
-  const polygonsByIdRef = useRef<Map<string, L.Polygon>>(new Map())
-  const treeMarkersByIdRef = useRef<Map<string, L.CircleMarker>>(new Map())
+  const mapRef = useRef<MapLibreMap | null>(null)
   const noticeRef = useRef<HTMLDivElement | null>(null)
+  const tooltipRef = useRef<maplibregl.Popup | null>(null)
+  const sectionMarkersRef = useRef<maplibregl.Marker[]>([])
+  const landmarkMarkersRef = useRef<maplibregl.Marker[]>([])
+  const cameraMotionRef = useRef<MotionHandle | null>(null)
+  const hoverRef = useRef<{ source: string; id: number } | null>(null)
   const onSelectSectionRef = useRef(onSelectSection)
-  const modeRef = useRef(mode)
   const activeSectionIdRef = useRef(activeSectionId)
   const lastFlownSectionRef = useRef<string | null>(null)
   const lastFlownHighlightRef = useRef<string | null>(null)
+  const enteredRef = useRef(false)
+  const markersOnMapRef = useRef(new WeakSet<maplibregl.Marker>())
 
-  const [mapInstance, setMapInstance] = useState<L.Map | null>(null)
+  const [mapInstance, setMapInstance] = useState<MapLibreMap | null>(null)
   const [zoomLevel, setZoomLevel] = useState(0)
-  const [viewportTick, setViewportTick] = useState(0)
+  const [bearing, setBearing] = useState(0)
   const [filters, setFilters] = useState<MapFilters>(DEFAULT_MAP_FILTERS)
   const [focusedState, setFocusedState] = useState<{
     sectionId: string | null
@@ -150,10 +249,6 @@ export function UnifiedParkMap({
   useEffect(() => {
     onSelectSectionRef.current = onSelectSection
   }, [onSelectSection])
-
-  useEffect(() => {
-    modeRef.current = mode
-  }, [mode])
 
   useEffect(() => {
     activeSectionIdRef.current = activeSectionId
@@ -187,7 +282,7 @@ export function UnifiedParkMap({
     return counts
   }, [allLots])
 
-  // Project only the active section's lots into overview CRS.Simple coordinates.
+  // Place only the active section's lots on the overview canvas, inside its lawn.
   const projectedSectionLots = useMemo(() => {
     if (!activeSection) return EMPTY_LOTS
     const sectionLots = allLots.filter((l) => l.sectionId === activeSection.id)
@@ -199,15 +294,12 @@ export function UnifiedParkMap({
     [projectedSectionLots, filters, mode],
   )
 
-  const { lotCenters, blockSummaries, blockByCode } = useMemo(() => {
-    const centers: Array<{
-      lot: Lot
-      center: CoordinatePair
-      treeCorner: CoordinatePair
-    }> = []
+  const { lotPlacements, lotById, blockSummaries, blockByCode } = useMemo(() => {
+    const placements: LotPlacement[] = []
+    const byId = new Map<string, LotPlacement>()
     const grouped = new Map<string, { lots: Lot[]; allPoints: CoordinatePair[] }>()
 
-    for (const lot of projectedSectionLots) {
+    projectedSectionLots.forEach((lot, index) => {
       let minY = Infinity
       let maxY = -Infinity
       let minX = Infinity
@@ -218,11 +310,13 @@ export function UnifiedParkMap({
         if (x < minX) minX = x
         if (x > maxX) maxX = x
       }
-      centers.push({
+      const placement: LotPlacement = {
         lot,
+        featureId: index + 1,
         center: [(minY + maxY) / 2, (minX + maxX) / 2],
-        treeCorner: [minY + (maxY - minY) * 0.76, minX + (maxX - minX) * 0.76],
-      })
+      }
+      placements.push(placement)
+      byId.set(lot.id, placement)
 
       let entry = grouped.get(lot.blockCode)
       if (!entry) {
@@ -230,41 +324,44 @@ export function UnifiedParkMap({
         grouped.set(lot.blockCode, entry)
       }
       entry.lots.push(lot)
-      for (const pt of lot.polygonCoords) {
-        entry.allPoints.push(pt)
-      }
-    }
+      for (const pt of lot.polygonCoords) entry.allPoints.push(pt)
+    })
 
     const summaries: BlockSummary[] = []
     const byCode = new Map<string, BlockSummary>()
-
+    let blockId = 0
     for (const [blockCode, { lots: blockLots, allPoints }] of grouped) {
-      const bounds = L.latLngBounds(allPoints)
-      const c = bounds.getCenter()
+      blockId += 1
       const availableInBlock = blockLots.filter((l) => l.status === 'Available')
-      const dominantTier = getDominantTier(blockLots)
       const firstAvailable = availableInBlock[0] ?? blockLots[0]
       const representativeLot: Lot = {
         ...firstAvailable,
-        tier: dominantTier,
+        tier: getDominantTier(blockLots),
         status: availableInBlock.length > 0 ? 'Available' : firstAvailable.status,
       }
-
+      const footprint = computeConvexHull(allPoints)
+      let cy = 0
+      let cx = 0
+      for (const [y, x] of footprint) {
+        cy += y
+        cx += x
+      }
       const summary: BlockSummary = {
         blockCode,
+        featureId: blockId,
         lots: blockLots,
         totalCount: blockLots.length,
         availableCount: availableInBlock.length,
-        bounds,
-        center: [c.lat, c.lng],
-        footprintCoords: computeConvexHull(allPoints),
+        points: allPoints.map(simpleToLngLat),
+        center: [cy / footprint.length, cx / footprint.length],
+        footprintCoords: footprint,
         representativeLot,
       }
       summaries.push(summary)
       byCode.set(blockCode, summary)
     }
 
-    return { lotCenters: centers, blockSummaries: summaries, blockByCode: byCode }
+    return { lotPlacements: placements, lotById: byId, blockSummaries: summaries, blockByCode: byCode }
   }, [projectedSectionLots])
 
   const highlightedLot = useMemo(() => {
@@ -289,23 +386,26 @@ export function UnifiedParkMap({
     [projectedSectionLots, selectedLotId],
   )
 
-  const activeSectionBounds = useMemo(() => {
+  const activeSectionPoints = useMemo(() => {
     if (!activeSection || activeSection.overviewPolygonCoords.length < 3) return null
-    return L.latLngBounds(activeSection.overviewPolygonCoords)
+    return activeSection.overviewPolygonCoords.map(simpleToLngLat)
   }, [activeSection])
 
-  const sectionFitZoom = useMemo(() => {
-    if (!mapInstance || !activeSectionBounds) return 2.25
-    return Math.min(3.5, mapInstance.getBoundsZoom(activeSectionBounds, false, L.point(72, 72)))
-  }, [mapInstance, activeSectionBounds])
+  const activeBearing = useMemo(() => sectionBearing(activeSectionId), [activeSectionId])
 
-  const plotZoomThreshold = useMemo(
-    () => Math.min(4.25, sectionFitZoom + 1.15),
-    [sectionFitZoom],
-  )
+  const sectionFitZoom = useMemo(() => {
+    if (!mapInstance || !activeSectionPoints) return 0
+    return fitCamera(mapInstance, activeSectionPoints, { bearing: activeBearing, padding: SECTION_PADDING }).zoom
+  }, [mapInstance, activeSectionPoints, activeBearing])
 
   const isPlotLevel =
-    Boolean(activeSectionId) && (Boolean(focusedBlockCode) || zoomLevel >= plotZoomThreshold)
+    Boolean(activeSectionId) && (Boolean(focusedBlockCode) || zoomLevel >= sectionFitZoom + 1.15)
+
+  // A block opens at most this far beyond the lawn view, so its neighbours stay in sight.
+  const blockMaxZoomRef = useRef(MAX_ZOOM)
+  useEffect(() => {
+    blockMaxZoomRef.current = sectionFitZoom > 0 ? sectionFitZoom + BLOCK_ZOOM_GAIN : MAX_ZOOM
+  }, [sectionFitZoom])
 
   const isPlotLevelRef = useRef(isPlotLevel)
   useEffect(() => {
@@ -316,6 +416,17 @@ export function UnifiedParkMap({
   useEffect(() => {
     focusedBlockCodeRef.current = focusedBlockCode
   }, [focusedBlockCode])
+
+  // Lookup tables for the pointer handlers (kept in refs so the map is created once).
+  const lookupRef = useRef({
+    sections: [] as ParkSection[],
+    available: new Map<string, number>(),
+    lotPlacements: [] as LotPlacement[],
+    blockSummaries: [] as BlockSummary[],
+  })
+  useEffect(() => {
+    lookupRef.current = { sections, available: availableCountBySection, lotPlacements, blockSummaries }
+  }, [sections, availableCountBySection, lotPlacements, blockSummaries])
 
   useEffect(() => {
     if (!comingSoonNotice) return
@@ -341,562 +452,503 @@ export function UnifiedParkMap({
     }
   }, [comingSoonNotice])
 
-  // Initialize ONE persistent Leaflet CRS.Simple map for all 3 zoom levels
+  function flyTo(target: ReturnType<typeof fitCamera>, duration: number) {
+    const map = mapRef.current
+    if (!map) return
+    cameraMotionRef.current?.cancel()
+    cameraMotionRef.current = animateCamera(map, target, { duration })
+  }
+
+  function overviewCamera(map: MapLibreMap) {
+    return fitCamera(map, [OVERVIEW_BOX[0], OVERVIEW_BOX[1]], { bearing: 0, padding: OVERVIEW_PADDING })
+  }
+
+  // ONE persistent MapLibre map for all three levels.
   useEffect(() => {
     const container = containerRef.current
     if (!container) return
 
-    const map = L.map(container, {
-      crs: L.CRS.Simple,
-      preferCanvas: true,
-      zoomControl: false,
+    const map = new maplibregl.Map({
+      container,
+      style: createParkStyle(),
+      bounds: [OVERVIEW_BOX[0], OVERVIEW_BOX[1]],
+      fitBoundsOptions: { padding: OVERVIEW_PADDING },
+      maxBounds: [MAX_BOX[0], MAX_BOX[1]],
+      minZoom: 8.5,
+      maxZoom: MAX_ZOOM,
       attributionControl: false,
-      minZoom: -1.5,
-      maxZoom: 6,
-      zoomSnap: 0.25,
-      maxBounds: [
-        [-80, -100],
-        [880, 1100],
-      ],
-      maxBoundsViscosity: 0.85,
+      renderWorldCopies: false,
+      pitchWithRotate: false,
+      touchPitch: false,
+      dragRotate: true,
+      fadeDuration: 150,
     })
+    map.touchZoomRotate.enableRotation()
+    map.on('styleimagemissing', () => addParkImages(map))
 
-    createSitePlanPanes(map)
-    L.imageOverlay(SITE_PLAN_BASE_URI, OVERVIEW_BOUNDS, { pane: SITE_PLAN_PANES.base }).addTo(map)
-    createParkNetworkLayer().addTo(map)
-    L.imageOverlay(SITE_PLAN_LABELS_URI, OVERVIEW_BOUNDS, { pane: SITE_PLAN_PANES.labels }).addTo(map)
+    const tooltip = new maplibregl.Popup({
+      closeButton: false,
+      closeOnClick: false,
+      className: 'mhz-map-tooltip',
+      anchor: 'bottom',
+      offset: 16,
+      maxWidth: 'none',
+    })
+    tooltipRef.current = tooltip
 
-    const landmarksLayer = L.layerGroup().addTo(map)
-    const sectionsLayer = L.layerGroup().addTo(map)
-    const blocksLayer = L.layerGroup().addTo(map)
-    const blockLabelsLayer = L.layerGroup().addTo(map)
-    const lotsLayer = L.layerGroup().addTo(map)
-    const treeMarkersLayer = L.layerGroup().addTo(map)
-    const slotLabelsLayer = L.layerGroup().addTo(map)
-
-    const blockPolygonsMap = blockPolygonsByCodeRef.current
-    const polygonsMap = polygonsByIdRef.current
-    const treeMarkersMap = treeMarkersByIdRef.current
-
-    map.fitBounds(OVERVIEW_FIT_BOUNDS, { padding: [16, 16] })
-    setZoomLevel(map.getZoom())
-
-    const syncLabelDensity = () => {
+    let overviewZoom = map.getZoom()
+    const syncZoom = () => {
       const zoom = map.getZoom()
-      container.dataset.density = zoom < -1.1 ? 'minimal' : zoom < -0.6 ? 'names' : 'full'
-    }
-    syncLabelDensity()
-
-    function handleZoomEnd() {
-      syncLabelDensity()
-      setZoomLevel(map.getZoom())
-      setViewportTick((t) => t + 1)
+      const rel = zoom - overviewZoom
+      container.dataset.density = rel < -0.75 ? 'minimal' : rel < -0.35 ? 'names' : 'full'
+      setZoomLevel(zoom)
     }
 
-    function handleMoveEnd() {
-      if (isPlotLevelRef.current) {
-        setViewportTick((t) => t + 1)
+    function setHover(next: { source: string; id: number } | null) {
+      const prev = hoverRef.current
+      if (prev && next && prev.source === next.source && prev.id === next.id) return
+      if (prev && map.getSource(prev.source)) map.setFeatureState(prev, { hover: false })
+      if (next) map.setFeatureState(next, { hover: true })
+      hoverRef.current = next
+    }
+
+    function topFeature(point: maplibregl.PointLike): MapGeoJSONFeature | null {
+      const layers = [
+        ...(isPlotLevelRef.current ? LOT_LAYERS : []),
+        ...(activeSectionIdRef.current && !isPlotLevelRef.current ? BLOCK_LAYERS : []),
+        ...SECTION_LAYERS,
+        ...ROAD_LAYERS,
+      ].filter((id) => map.getLayer(id))
+      const hits = map.queryRenderedFeatures(point, { layers })
+      return hits.find((f) => !(f.layer.id === 'sections-fill' && f.properties.sid === activeSectionIdRef.current)) ?? null
+    }
+
+    function handleMove(e: maplibregl.MapMouseEvent) {
+      const hit = topFeature(e.point)
+      const canvas = map.getCanvas()
+      if (!hit || hit.id === undefined) {
+        setHover(null)
+        tooltip.remove()
+        canvas.style.cursor = ''
+        setHoveredLot(null)
+        setHoveredBlock(null)
+        return
       }
-    }
-
-    function handleMapMouseOut() {
-      setHoveredLot(null)
-      setHoveredBlock(null)
-    }
-
-    map.on('zoomend', handleZoomEnd)
-    map.on('moveend', handleMoveEnd)
-    map.on('mouseout', handleMapMouseOut)
-
-    mapRef.current = map
-    landmarksLayerRef.current = landmarksLayer
-    sectionsLayerRef.current = sectionsLayer
-    blocksLayerRef.current = blocksLayer
-    blockLabelsLayerRef.current = blockLabelsLayer
-    lotsLayerRef.current = lotsLayer
-    treeMarkersLayerRef.current = treeMarkersLayer
-    slotLabelsLayerRef.current = slotLabelsLayer
-    setMapInstance(map)
-
-    const resizeObserver =
-      typeof ResizeObserver !== 'undefined'
-        ? new ResizeObserver(() => {
-            map.invalidateSize()
-          })
-        : null
-    resizeObserver?.observe(container)
-
-    return () => {
-      resizeObserver?.disconnect()
-      map.off('zoomend', handleZoomEnd)
-      map.off('moveend', handleMoveEnd)
-      map.off('mouseout', handleMapMouseOut)
-      blockPolygonsMap.clear()
-      polygonsMap.clear()
-      treeMarkersMap.clear()
-      landmarksLayerRef.current = null
-      sectionsLayerRef.current = null
-      blocksLayerRef.current = null
-      blockLabelsLayerRef.current = null
-      lotsLayerRef.current = null
-      treeMarkersLayerRef.current = null
-      slotLabelsLayerRef.current = null
-      mapRef.current = null
-      setMapInstance(null)
-      map.remove()
-    }
-  }, [])
-
-  // Hide overview landmark pills while inspecting Level 3 plots so they never obscure lots
-  useEffect(() => {
-    const landmarksLayer = landmarksLayerRef.current
-    if (!landmarksLayer) return
-
-    landmarksLayer.clearLayers()
-    if (isPlotLevel) return
-
-    for (const landmark of LANDMARK_MARKERS) {
-      L.marker(landmark.coords, {
-        interactive: false,
-        icon: L.divIcon({
-          className: 'mhz-div-icon',
-          iconSize: [96, 20],
-          iconAnchor: [48, 10],
-          html: `<div class="mhz-ov-landmark" style="display:inline-flex;align-items:center;justify-content:center;width:96px;padding:1.5px 6px;border-radius:9999px;background:rgba(255,255,255,0.95);border:1px solid #C5A059;color:#1A1D20;font-family:var(--font-sans);font-size:10px;font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,0.14);white-space:nowrap;">${landmark.label}</div>`,
-        }),
-      }).addTo(landmarksLayer)
-    }
-  }, [isPlotLevel, mapInstance])
-
-  // Camera fly-to synchronization when entering/leaving a section (skip if highlightedLotId handles fly)
-  useEffect(() => {
-    const map = mapRef.current
-    if (!map) return
-
-    if (!activeSectionId) {
-      if (lastFlownSectionRef.current !== null) {
-        lastFlownSectionRef.current = null
-        map.flyToBounds(OVERVIEW_FIT_BOUNDS, {
-          padding: [16, 16],
-          duration: prefersReducedMotion() ? 0 : 0.5,
-        })
-      }
-      return
-    }
-
-    if (highlightedLotId) return
-
-    if (activeSectionBounds && lastFlownSectionRef.current !== activeSectionId) {
-      lastFlownSectionRef.current = activeSectionId
-      map.flyToBounds(activeSectionBounds, {
-        padding: [36, 36],
-        maxZoom: 3.5,
-        duration: prefersReducedMotion() ? 0 : 0.6,
-      })
-    }
-  }, [activeSectionId, activeSectionBounds, highlightedLotId, mapInstance])
-
-  // Locator deep-linking: jump directly to target lot's Level 3 block on the overview canvas
-  useEffect(() => {
-    const map = mapRef.current
-    if (!map || !highlightedLotId || !highlightedLot) {
-      if (!highlightedLotId) {
-        lastFlownHighlightRef.current = null
-      }
-      return
-    }
-
-    if (lastFlownHighlightRef.current !== highlightedLotId) {
-      lastFlownHighlightRef.current = highlightedLotId
-      lastFlownSectionRef.current = highlightedLot.sectionId
-
-      const blockSummary = blockByCode.get(highlightedLot.blockCode)
-      const flyBounds = blockSummary?.bounds ?? L.latLngBounds(highlightedLot.polygonCoords)
-      map.flyToBounds(flyBounds, {
-        padding: [70, 70],
-        maxZoom: 5.5,
-        duration: prefersReducedMotion() ? 0 : 0.65,
-      })
-    }
-
-    const pulsePolygon = L.polygon(highlightedLot.polygonCoords, {
-      renderer: L.svg(),
-      color: '#C5A059',
-      fillColor: '#C5A059',
-      fillOpacity: 0.24,
-      weight: 4,
-      opacity: 0.95,
-      interactive: false,
-    }).addTo(map)
-
-    const svgElement = pulsePolygon.getElement()
-    const pulseAnim =
-      svgElement && !prefersReducedMotion()
-        ? animate(svgElement, {
-            opacity: [0.3, 1],
-            duration: 900,
-            alternate: true,
-            loop: true,
-            ease: 'inOutSine',
-          })
-        : null
-
-    return () => {
-      pulseAnim?.revert()
-      pulsePolygon.remove()
-    }
-  }, [highlightedLotId, highlightedLot, blockByCode, mapInstance])
-
-  // Render Level 1 section polygons (or subtle neighboring context polygons in Levels 2 & 3)
-  useEffect(() => {
-    const layer = sectionsLayerRef.current
-    if (!layer) return
-
-    layer.clearLayers()
-
-    for (const section of sections) {
-      const isFocusedSection = section.id === activeSectionId
-
-      if (activeSectionId && isFocusedSection) {
-        // Subtle perimeter frame for the active lawn; lots/blocks sit directly inside
-        L.polygon(section.overviewPolygonCoords, {
-          interactive: false,
-          color: '#2E5E4E',
-          fill: false,
-          weight: 2.2,
-          opacity: 0.85,
-        }).addTo(layer)
-        continue
-      }
-
-      const availableCount = availableCountBySection.get(section.id) ?? 0
-      const baseStyle: L.PathOptions = activeSectionId
-        ? {
-            color: section.isDigitized ? '#527366' : '#94A3B8',
-            fillColor: section.isDigitized ? '#2E7D5B' : '#64748B',
-            dashArray: section.isDigitized ? undefined : '4, 4',
-            weight: 1.2,
-            opacity: 0.45,
-            fillOpacity: 0.08,
-          }
-        : section.isDigitized
-          ? {
-              color: '#2E5E4E',
-              fillColor: '#2E7D5B',
-              weight: 2.5,
-              opacity: 0.95,
-              fillOpacity: 0.26,
-            }
-          : {
-              color: '#64748B',
-              fillColor: '#64748B',
-              dashArray: '4, 4',
-              weight: 1.4,
-              opacity: 0.72,
-              fillOpacity: 0.14,
-            }
-
-      const polygon = L.polygon(section.overviewPolygonCoords, baseStyle)
-
-      polygon.on('mouseover', () => {
-        if (section.isDigitized) {
-          polygon.setStyle({
-            color: '#C5A059',
-            weight: activeSectionId ? 2.4 : 3.5,
-            fillOpacity: activeSectionId ? 0.22 : 0.42,
-          })
-        } else {
-          polygon.setStyle({
-            color: '#2E5E4E',
-            fillOpacity: 0.18,
-          })
-        }
-      })
-
-      polygon.on('mouseout', () => {
-        polygon.setStyle(baseStyle)
-      })
-
-      polygon.on('click', () => {
-        if (!section.isDigitized) {
-          setComingSoonNotice(
-            `${section.name} (${section.pageRef}) is scheduled for blueprint digitization.`,
+      const id = Number(hit.id)
+      const { lotPlacements: lots, blockSummaries: blocks, available } = lookupRef.current
+      if (hit.layer.id === 'lots-fill') {
+        setHover({ source: 'lots', id })
+        tooltip.remove()
+        canvas.style.cursor = 'pointer'
+        setHoveredBlock(null)
+        setHoveredLot(lots[id - 1]?.lot ?? null)
+      } else if (hit.layer.id === 'blocks-fill') {
+        setHover({ source: 'blocks', id })
+        tooltip.remove()
+        canvas.style.cursor = 'pointer'
+        setHoveredLot(null)
+        setHoveredBlock(blocks[id - 1] ?? null)
+      } else if (hit.layer.id === 'sections-fill') {
+        setHover({ source: 'sections', id })
+        setHoveredLot(null)
+        setHoveredBlock(null)
+        canvas.style.cursor = 'pointer'
+        const p = hit.properties
+        const count = available.get(String(p.sid)) ?? 0
+        tooltip
+          .setLngLat(e.lngLat)
+          .setHTML(
+            p.digitized
+              ? `<strong>${p.name}</strong> · ${count} Available (${p.pageRef})`
+              : `<strong>${p.name}</strong> · Coming Soon (${p.pageRef})`,
           )
+          .addTo(map)
+      } else {
+        setHover({ source: 'roads', id })
+        setHoveredLot(null)
+        setHoveredBlock(null)
+        canvas.style.cursor = ''
+        tooltip.setLngLat(e.lngLat).setHTML(String(hit.properties.name)).addTo(map)
+      }
+    }
+
+    function handleClick(e: maplibregl.MapMouseEvent) {
+      const hit = topFeature(e.point)
+      if (!hit || hit.id === undefined) return
+      const id = Number(hit.id)
+      const { sections: allSections, lotPlacements: lots, blockSummaries: blocks } = lookupRef.current
+      const currentSec = activeSectionIdRef.current
+      if (hit.layer.id === 'lots-fill') {
+        const lot = lots[id - 1]?.lot
+        if (!lot) return
+        if (focusedBlockCodeRef.current && lot.blockCode !== focusedBlockCodeRef.current) {
+          setFocusedState({ sectionId: currentSec, blockCode: lot.blockCode })
+        }
+        setSelectedState({ sectionId: currentSec, lotId: lot.id })
+      } else if (hit.layer.id === 'blocks-fill') {
+        const block = blocks[id - 1]
+        if (!block) return
+        setHoveredBlock(null)
+        setHoveredLot(null)
+        setSelectedState({ sectionId: currentSec, lotId: null })
+        setFocusedState({ sectionId: currentSec, blockCode: block.blockCode })
+        flyTo(
+          fitCamera(map, block.points, {
+            bearing: sectionBearing(currentSec),
+            padding: BLOCK_PADDING,
+            maxZoom: blockMaxZoomRef.current,
+          }),
+          650,
+        )
+      } else if (hit.layer.id === 'sections-fill') {
+        const section = allSections.find((s) => s.id === hit.properties.sid)
+        if (!section) return
+        if (!section.isDigitized) {
+          setComingSoonNotice(`${section.name} (${section.pageRef}) is scheduled for blueprint digitization.`)
           return
         }
+        tooltip.remove()
         setHoveredBlock(null)
         setHoveredLot(null)
         setFocusedState({ sectionId: section.id, blockCode: null })
         setSelectedState({ sectionId: section.id, lotId: null })
         setFilters(DEFAULT_MAP_FILTERS)
         onSelectSectionRef.current(section.id)
-      })
+      }
+    }
 
-      polygon.bindTooltip(
-        section.isDigitized
-          ? `<strong>${section.name}</strong> · ${availableCount} Available (${section.pageRef})`
-          : `<strong>${section.name}</strong> · Coming Soon (${section.pageRef})`,
-        { direction: 'top', sticky: true },
+    function handleLeave() {
+      setHover(null)
+      tooltip.remove()
+      setHoveredLot(null)
+      setHoveredBlock(null)
+    }
+
+    map.on('load', () => {
+      addParkImages(map)
+      overviewZoom = map.getZoom()
+      syncZoom()
+      setMapInstance(map)
+    })
+    map.on('zoom', syncZoom)
+    map.on('rotate', () => setBearing(map.getBearing()))
+    map.on('mousemove', handleMove)
+    map.on('click', handleClick)
+    map.on('mouseout', handleLeave)
+
+    mapRef.current = map
+
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => map.resize()) : null
+    resizeObserver?.observe(container)
+
+    return () => {
+      resizeObserver?.disconnect()
+      cameraMotionRef.current?.cancel()
+      tooltip.remove()
+      for (const m of sectionMarkersRef.current) m.remove()
+      for (const m of landmarkMarkersRef.current) m.remove()
+      sectionMarkersRef.current = []
+      landmarkMarkersRef.current = []
+      hoverRef.current = null
+      tooltipRef.current = null
+      mapRef.current = null
+      setMapInstance(null)
+      map.remove()
+    }
+  }, [])
+
+  // Sections (Level 1 lawns): geometry, and their HTML name/availability labels.
+  useEffect(() => {
+    const map = mapInstance
+    if (!map) return
+    const source = map.getSource<GeoJSONSource>('sections')
+    if (!source) return
+
+    const data: FeatureCollection<Polygon> = {
+      type: 'FeatureCollection',
+      features: sections
+        .filter((s) => s.overviewPolygonCoords.length >= 3)
+        .map((section, i) => ({
+          type: 'Feature',
+          id: i + 1,
+          geometry: simplePolygon(section.overviewPolygonCoords),
+          properties: {
+            sid: section.id,
+            name: section.name,
+            pageRef: section.pageRef,
+            digitized: section.isDigitized,
+          },
+        })),
+    }
+    source.setData(data)
+
+    for (const m of sectionMarkersRef.current) {
+      m.remove()
+      markersOnMapRef.current.delete(m)
+    }
+    sectionMarkersRef.current = sections.map((section) =>
+      new maplibregl.Marker({
+        element: markerElement(sectionLabelHtml(section, availableCountBySection.get(section.id) ?? 0)),
+        anchor: 'center',
+        rotationAlignment: 'viewport',
+      }).setLngLat(simpleToLngLat(section.labelPosition)),
+    )
+
+    // Page entrance: lawns fade in one after another, then their labels rise into place.
+    if (!enteredRef.current && data.features.length > 0) {
+      enteredRef.current = true
+      const order = [...data.features].sort(
+        (a, b) => (a.geometry.coordinates[0][0][0] as number) - (b.geometry.coordinates[0][0][0] as number),
       )
-
-      polygon.addTo(layer)
-
-      // Show section label pills only in Level 1 Overview
-      if (!activeSectionId) {
-        const shortLabel = SHORT_SECTION_LABELS[section.id] ?? section.name
-        const isCompact = COMPACT_BADGE_SECTION_IDS.has(section.id)
-        const badgeText = section.isDigitized
-          ? `${availableCount} ${isCompact ? 'avail.' : 'Available'}`
-          : 'Coming Soon'
-        const badgeBg = section.isDigitized ? '#2E5E4E' : 'rgba(255, 255, 255, 0.92)'
-        const badgeColor = section.isDigitized ? '#FFFFFF' : '#525B60'
-        const badgeBorder = section.isDigitized ? '#C5A059' : '#CBD5E1'
-
-        L.marker(section.labelPosition, {
-          interactive: false,
-          icon: L.divIcon({
-            className: 'mhz-div-icon',
-            iconSize: [110, 32],
-            iconAnchor: [55, 16],
-            html: `<div class="mhz-ov-label${isCompact ? ' mhz-ov-roundabout' : ''}" style="display:flex;flex-direction:column;align-items:center;gap:1.5px;pointer-events:none;width:110px;">
-              <span style="padding:1px 5px;border-radius:4px;background:rgba(255,255,255,0.92);color:#1A1D20;font-family:var(--font-sans);font-size:9.5px;font-weight:700;line-height:1.2;box-shadow:0 1px 2px rgba(0,0,0,0.12);white-space:nowrap;">${shortLabel}</span>
-              <span class="mhz-ov-badge" style="padding:0.5px 5px;border-radius:9999px;background:${badgeBg};color:${badgeColor};border:1px solid ${badgeBorder};font-family:var(--font-mono);font-size:8.5px;font-weight:600;line-height:1.25;white-space:nowrap;">${badgeText}</span>
-            </div>`,
-          }),
-        }).addTo(layer)
-      }
+      const reveal = revealFeatures(map, 'sections', order.map((f) => [Number(f.id)]), { duration: 520, gap: 45 })
+      return () => reveal.cancel()
     }
-  }, [sections, availableCountBySection, activeSectionId, mapInstance])
+  }, [mapInstance, sections, availableCountBySection])
 
-  // Build Level 2 unified block polygons OR Level 3 individual projected plot polygons
+  // Show section labels only on the overview; landmarks everywhere except the plot level.
   useEffect(() => {
-    const blocksLayer = blocksLayerRef.current
-    const blockLabelsLayer = blockLabelsLayerRef.current
-    const lotsLayer = lotsLayerRef.current
-    const treeMarkersLayer = treeMarkersLayerRef.current
-    const slotLabelsLayer = slotLabelsLayerRef.current
-    if (!blocksLayer || !blockLabelsLayer || !lotsLayer || !treeMarkersLayer || !slotLabelsLayer) {
-      return
-    }
-
-    blocksLayer.clearLayers()
-    blockLabelsLayer.clearLayers()
-    lotsLayer.clearLayers()
-    treeMarkersLayer.clearLayers()
-    slotLabelsLayer.clearLayers()
-    blockPolygonsByCodeRef.current.clear()
-    polygonsByIdRef.current.clear()
-    treeMarkersByIdRef.current.clear()
-
-    if (!activeSectionId) return
-
-    if (!isPlotLevel) {
-      for (const block of blockSummaries) {
-        const polygon = L.polygon(
-          block.footprintCoords,
-          getLotPolygonStyle(block.representativeLot, modeRef.current, {
-            isDimmed: false,
-            isSelected: false,
-            isHighlighted: false,
-          }),
-        )
-
-        polygon.on('mouseover', () => {
-          setHoveredBlock(block)
-        })
-
-        polygon.on('mouseout', () => {
-          setHoveredBlock((current) =>
-            current?.blockCode === block.blockCode ? null : current,
-          )
-        })
-
-        polygon.on('click', () => {
-          const currentSec = activeSectionIdRef.current
-          setHoveredBlock(null)
-          setHoveredLot(null)
-          setSelectedState({ sectionId: currentSec, lotId: null })
-          setFocusedState({ sectionId: currentSec, blockCode: block.blockCode })
-          mapRef.current?.flyToBounds(block.bounds, {
-            padding: [70, 70],
-            maxZoom: 5.5,
-            duration: prefersReducedMotion() ? 0 : 0.45,
-          })
-        })
-
-        polygon.addTo(blocksLayer)
-        blockPolygonsByCodeRef.current.set(block.blockCode, polygon)
-
-        L.marker(block.center, {
-          interactive: false,
-          icon: L.divIcon({
-            className: 'mhz-div-icon',
-            iconSize: [0, 0],
-            iconAnchor: [0, 0],
-            html: `<div style="display:inline-flex;flex-direction:column;align-items:center;justify-content:center;transform:translate(-50%,-50%);padding:1px 3.5px;border-radius:3.5px;background:rgba(255,255,255,0.92);border:1px solid rgba(46,94,78,0.28);box-shadow:0 1px 2px rgba(0,0,0,0.08);pointer-events:none;user-select:none;white-space:nowrap;">
-              <span style="color:#1A1D20;font-family:var(--font-mono);font-size:8px;font-weight:700;line-height:1.1;">${block.blockCode}</span>
-              <span style="color:${block.availableCount > 0 ? '#2E7D5B' : '#64748B'};font-family:var(--font-mono);font-size:7px;font-weight:600;line-height:1.05;">${block.availableCount}/${block.totalCount}</span>
-            </div>`,
-          }),
-        }).addTo(blockLabelsLayer)
+    const map = mapInstance
+    if (!map) return
+    const showLabels = !activeSectionId
+    const elements: Element[] = []
+    const onMap = markersOnMapRef.current
+    const show = (marker: maplibregl.Marker, visible: boolean) => {
+      if (visible && !onMap.has(marker)) {
+        marker.addTo(map)
+        onMap.add(marker)
+        elements.push(marker.getElement().firstElementChild ?? marker.getElement())
+      } else if (!visible && onMap.has(marker)) {
+        marker.remove()
+        onMap.delete(marker)
       }
-      return
     }
+    for (const marker of sectionMarkersRef.current) show(marker, showLabels)
 
-    // Level 3: Individual projected plot polygons + Canvas tree cues
-    for (const { lot, treeCorner } of lotCenters) {
-      const polygon = L.polygon(
-        lot.polygonCoords,
-        getLotPolygonStyle(lot, modeRef.current, {
-          isDimmed: false,
-          isSelected: false,
-          isHighlighted: false,
-        }),
+    if (landmarkMarkersRef.current.length === 0) {
+      landmarkMarkersRef.current = LANDMARK_MARKERS.map((landmark) =>
+        new maplibregl.Marker({
+          element: markerElement(
+            `<div class="mhz-ov-landmark" style="display:inline-flex;align-items:center;justify-content:center;width:96px;padding:1.5px 6px;border-radius:9999px;background:rgba(255,255,255,0.95);border:1px solid #C5A059;color:#1A1D20;font-family:var(--font-sans);font-size:10px;font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,0.14);white-space:nowrap;pointer-events:none;">${landmark.label}</div>`,
+          ),
+          anchor: 'center',
+        }).setLngLat(simpleToLngLat(landmark.coords)),
       )
+    }
+    for (const marker of landmarkMarkersRef.current) show(marker, !isPlotLevel)
 
-      polygon.on('mouseover', () => {
-        setHoveredLot(lot)
-      })
+    const entrance = enterElements(elements, { delay: elements.length > 8 ? 380 : 120 })
+    return () => entrance.cancel()
+  }, [mapInstance, activeSectionId, isPlotLevel, sections, availableCountBySection])
 
-      polygon.on('mouseout', () => {
-        setHoveredLot((current) => (current?.id === lot.id ? null : current))
-      })
+  // Section feature-states: the active lawn becomes a frame, the others fade to context.
+  useEffect(() => {
+    const map = mapInstance
+    if (!map) return
+    sections.forEach((section, i) => {
+      map.setFeatureState(
+        { source: 'sections', id: i + 1 },
+        { active: section.id === activeSectionId, context: Boolean(activeSectionId) && section.id !== activeSectionId },
+      )
+    })
+  }, [mapInstance, sections, activeSectionId])
 
-      polygon.on('click', () => {
-        const currentSec = activeSectionIdRef.current
-        if (focusedBlockCodeRef.current && lot.blockCode !== focusedBlockCodeRef.current) {
-          setFocusedState({ sectionId: currentSec, blockCode: lot.blockCode })
-        }
-        setSelectedState({ sectionId: currentSec, lotId: lot.id })
-      })
+  // Level 2 blocks and Level 3 plots of the active section.
+  useEffect(() => {
+    const map = mapInstance
+    if (!map) return
+    const blocks = map.getSource<GeoJSONSource>('blocks')
+    const labels = map.getSource<GeoJSONSource>('block-labels')
+    const lots = map.getSource<GeoJSONSource>('lots')
+    if (!blocks || !labels || !lots) return
 
-      polygon.addTo(lotsLayer)
-      polygonsByIdRef.current.set(lot.id, polygon)
+    // Feature ids are reused between sections: clear old hover / selection / reveal states first.
+    for (const source of ['blocks', 'block-labels', 'lots', 'lot-points']) map.removeFeatureState({ source })
+    hoverRef.current = null
+    blocks.setData({
+      type: 'FeatureCollection',
+      features: blockSummaries.map(
+        (block): Feature<Polygon> => ({
+          type: 'Feature',
+          id: block.featureId,
+          geometry: simplePolygon(block.footprintCoords),
+          properties: { code: block.blockCode, ...lotFeatureProps(block.representativeLot, mode) },
+        }),
+      ),
+    })
+    labels.setData({
+      type: 'FeatureCollection',
+      features: blockSummaries.map(
+        (block): Feature<Point> => ({
+          type: 'Feature',
+          id: block.featureId,
+          geometry: { type: 'Point', coordinates: simpleToLngLat(block.center) },
+          properties: { code: block.blockCode, count: `${block.availableCount}/${block.totalCount}` },
+        }),
+      ),
+    })
+    lots.setData({
+      type: 'FeatureCollection',
+      features: lotPlacements.map(
+        ({ lot, featureId }): Feature<Polygon> => ({
+          type: 'Feature',
+          id: featureId,
+          geometry: simplePolygon(lot.polygonCoords),
+          properties: { block: lot.blockCode, ...lotFeatureProps(lot, mode) },
+        }),
+      ),
+    })
+  }, [mapInstance, blockSummaries, lotPlacements, mode])
 
-      if (lot.hasTree) {
-        const treeMarker = L.circleMarker(treeCorner, {
-          radius: 2,
-          fillColor: '#1B4332',
-          color: '#FFFFFF',
-          weight: 0.75,
-          fillOpacity: 0.92,
-          opacity: 0.95,
-          interactive: false,
-        }).addTo(treeMarkersLayer)
-        treeMarkersByIdRef.current.set(lot.id, treeMarker)
+  // Plot letters and tree dots (letters only on the plots that are in play).
+  useEffect(() => {
+    const map = mapInstance
+    if (!map) return
+    const points = map.getSource<GeoJSONSource>('lot-points')
+    if (!points) return
+    points.setData({
+      type: 'FeatureCollection',
+      features: lotPlacements.map(
+        ({ lot, featureId, center }): Feature<Point> => ({
+          type: 'Feature',
+          id: featureId,
+          geometry: { type: 'Point', coordinates: simpleToLngLat(center) },
+          properties: {
+            slot: lot.slotLetter,
+            hasTree: lot.hasTree,
+            labelled: matchingIds.has(lot.id) && (!focusedBlockCode || lot.blockCode === focusedBlockCode),
+          },
+        }),
+      ),
+    })
+  }, [mapInstance, lotPlacements, matchingIds, focusedBlockCode])
+
+  // Which level is drawn, with a staggered reveal whenever a level appears.
+  const levelKey = !activeSectionId ? 'overview' : isPlotLevel ? `plots:${activeSectionId}` : `blocks:${activeSectionId}`
+  useEffect(() => {
+    const map = mapInstance
+    if (!map) return
+    const showBlocks = levelKey.startsWith('blocks')
+    const showLots = levelKey.startsWith('plots')
+    const setVisible = (prefix: string, visible: boolean) => {
+      for (const layer of map.getStyle().layers) {
+        if (layer.id.startsWith(prefix)) map.setLayoutProperty(layer.id, 'visibility', visible ? 'visible' : 'none')
       }
     }
-  }, [activeSectionId, isPlotLevel, blockSummaries, lotCenters, mapInstance])
+    setVisible('blocks-', showBlocks)
+    setVisible('block-labels', showBlocks)
+    setVisible('lots-', showLots)
+    setVisible('lot-', showLots)
 
-  // Restyle Level 2 block polygons or Level 3 plot polygons in-place
+    const { blockSummaries: blocks, lotPlacements: lots } = lookupRef.current
+    if (showBlocks && blocks.length > 0) {
+      const reveal = revealFeatures(map, 'blocks', blocks.map((b) => [b.featureId]), { duration: 360, gap: 12 })
+      const revealLabels = revealFeatures(map, 'block-labels', blocks.map((b) => [b.featureId]), {
+        duration: 360,
+        gap: 12,
+      })
+      return () => {
+        reveal.cancel()
+        revealLabels.cancel()
+      }
+    }
+    if (showLots && lots.length > 0) {
+      const byBlock = new Map<string, number[]>()
+      for (const { lot, featureId } of lots) {
+        const ids = byBlock.get(lot.blockCode) ?? []
+        ids.push(featureId)
+        byBlock.set(lot.blockCode, ids)
+      }
+      // The focused block appears first, then the rest of the lawn.
+      const focus = focusedBlockCodeRef.current
+      const groups = [...byBlock.entries()]
+        .sort(([a], [b]) => (a === focus ? -1 : b === focus ? 1 : 0))
+        .map(([, ids]) => ids)
+      const reveal = revealFeatures(map, 'lots', groups, { duration: 300, gap: 10, from: 0.15 })
+      return () => reveal.cancel()
+    }
+  }, [mapInstance, levelKey, blockSummaries, lotPlacements])
+
+  // Block and plot styling: filters, focus, selection.
   useEffect(() => {
-    if (!activeSectionId) return
+    const map = mapInstance
+    if (!map || !activeSectionId) return
+    for (const block of blockSummaries) {
+      map.setFeatureState(
+        { source: 'blocks', id: block.featureId },
+        { dimmed: !block.lots.some((lot) => matchingIds.has(lot.id)) },
+      )
+    }
+    for (const { lot, featureId } of lotPlacements) {
+      const isSelected = lot.id === selectedLotId || lot.id === highlightedLotId
+      const st = {
+        dimmed: !matchingIds.has(lot.id) && !isSelected,
+        neighbor: Boolean(focusedBlockCode) && lot.blockCode !== focusedBlockCode && !isSelected,
+        selected: isSelected,
+      }
+      map.setFeatureState({ source: 'lots', id: featureId }, st)
+      map.setFeatureState({ source: 'lot-points', id: featureId }, st)
+    }
+  }, [mapInstance, activeSectionId, blockSummaries, lotPlacements, matchingIds, selectedLotId, highlightedLotId, focusedBlockCode])
 
-    if (!isPlotLevel) {
-      const blockPolygons = blockPolygonsByCodeRef.current
-      if (blockPolygons.size === 0) return
+  // Breathing outline on the selected / searched-for plot.
+  const pulseLotId = highlightedLotId && dismissedHighlightId !== highlightedLotId ? highlightedLotId : selectedLotId
+  useEffect(() => {
+    const map = mapInstance
+    if (!map) return
+    const source = map.getSource<GeoJSONSource>('pulse')
+    if (!source) return
+    const placement = pulseLotId ? lotById.get(pulseLotId) : undefined
+    if (!placement || !isPlotLevel) {
+      source.setData({ type: 'FeatureCollection', features: [] })
+      return
+    }
+    source.setData({
+      type: 'FeatureCollection',
+      features: [{ type: 'Feature', geometry: simplePolygon(placement.lot.polygonCoords), properties: {} }],
+    })
+    const pulse = pulseLine(map, 'pulse-line')
+    return () => pulse.cancel()
+  }, [mapInstance, pulseLotId, lotById, isPlotLevel])
 
-      for (const block of blockSummaries) {
-        const polygon = blockPolygons.get(block.blockCode)
-        if (!polygon) continue
+  // Camera when entering / leaving a section (the locator deep-link handles its own flight).
+  useEffect(() => {
+    const map = mapInstance
+    if (!map) return
 
-        const hasMatch = block.lots.some((lot) => matchingIds.has(lot.id))
-        const isHovered = hoveredBlock?.blockCode === block.blockCode
-
-        polygon.setStyle(
-          getLotPolygonStyle(block.representativeLot, mode, {
-            isDimmed: !hasMatch,
-            isSelected: isHovered,
-            isHighlighted: false,
-          }),
-        )
+    if (!activeSectionId) {
+      if (lastFlownSectionRef.current !== null) {
+        lastFlownSectionRef.current = null
+        flyTo(overviewCamera(map), 800)
       }
       return
     }
 
-    const polygonsMap = polygonsByIdRef.current
-    const treeMarkersMap = treeMarkersByIdRef.current
-    if (polygonsMap.size === 0) return
+    if (highlightedLotId) return
 
-    for (const lot of projectedSectionLots) {
-      const polygon = polygonsMap.get(lot.id)
-      if (!polygon) continue
-
-      const isFilterMatch = matchingIds.has(lot.id)
-      const isSelected = lot.id === selectedLotId
-      const isHighlighted = lot.id === highlightedLotId
-      const isNeighborDimmed =
-        Boolean(focusedBlockCode) &&
-        lot.blockCode !== focusedBlockCode &&
-        !isSelected &&
-        !isHighlighted
-
-      const baseStyle = getLotPolygonStyle(lot, mode, {
-        isDimmed: !isFilterMatch,
-        isSelected,
-        isHighlighted,
-      })
-
-      if (isFilterMatch && isNeighborDimmed) {
-        polygon.setStyle({
-          ...baseStyle,
-          weight: 1,
-          opacity: 0.42,
-          fillOpacity: 0.14,
-        })
-      } else {
-        polygon.setStyle(baseStyle)
-      }
-
-      const treeMarker = treeMarkersMap.get(lot.id)
-      if (treeMarker) {
-        const dimmedTree = !isFilterMatch || isNeighborDimmed
-        treeMarker.setStyle({
-          fillOpacity: dimmedTree ? 0.16 : 0.92,
-          opacity: dimmedTree ? 0.2 : 0.95,
-        })
-      }
+    if (activeSectionPoints && lastFlownSectionRef.current !== activeSectionId) {
+      lastFlownSectionRef.current = activeSectionId
+      flyTo(fitCamera(map, activeSectionPoints, { bearing: activeBearing, padding: SECTION_PADDING }), 1000)
     }
-  }, [
-    activeSectionId,
-    isPlotLevel,
-    projectedSectionLots,
-    blockSummaries,
-    matchingIds,
-    selectedLotId,
-    highlightedLotId,
-    focusedBlockCode,
-    hoveredBlock,
-    mode,
-    mapInstance,
-  ])
+  }, [activeSectionId, activeSectionPoints, activeBearing, highlightedLotId, mapInstance])
 
-  // Render centered single-letter plot labels (A-T / A-L / A-R) inside visible Level 3 plots
+  // Locator deep-link: glide straight to the target plot's block.
   useEffect(() => {
-    const slotLabelsLayer = slotLabelsLayerRef.current
-    const map = mapRef.current
-    if (!slotLabelsLayer || !map) return
-
-    slotLabelsLayer.clearLayers()
-    if (!activeSectionId || !isPlotLevel) return
-
-    const visibleBounds = map.getBounds()
-    for (const { lot, center } of lotCenters) {
-      if (!matchingIds.has(lot.id)) continue
-      if (focusedBlockCode && lot.blockCode !== focusedBlockCode) continue
-      if (!visibleBounds.contains(center)) continue
-
-      L.marker(center, {
-        interactive: false,
-        icon: L.divIcon({
-          className: 'mhz-div-icon',
-          iconSize: [14, 14],
-          iconAnchor: [7, 7],
-          html: `<span style="display:flex;align-items:center;justify-content:center;width:14px;height:14px;color:rgba(26,29,32,0.88);font-family:var(--font-mono);font-size:8.5px;font-weight:700;text-shadow:0 0 2px rgba(255,255,255,0.9);pointer-events:none;user-select:none;">${lot.slotLetter}</span>`,
-        }),
-      }).addTo(slotLabelsLayer)
+    const map = mapInstance
+    if (!map || !highlightedLotId || !highlightedLot) {
+      if (!highlightedLotId) lastFlownHighlightRef.current = null
+      return
     }
-  }, [activeSectionId, isPlotLevel, lotCenters, matchingIds, focusedBlockCode, zoomLevel, viewportTick])
+    if (lastFlownHighlightRef.current === highlightedLotId) return
+    lastFlownHighlightRef.current = highlightedLotId
+    lastFlownSectionRef.current = highlightedLot.sectionId
+    const block = blockByCode.get(highlightedLot.blockCode)
+    const points = block?.points ?? highlightedLot.polygonCoords.map(simpleToLngLat)
+    flyTo(
+      fitCamera(map, points, { bearing: activeBearing, padding: BLOCK_PADDING, maxZoom: sectionFitZoom + BLOCK_ZOOM_GAIN }),
+      1100,
+    )
+  }, [highlightedLotId, highlightedLot, blockByCode, activeBearing, sectionFitZoom, mapInstance])
 
   function handleBackToOverview() {
     setHoveredBlock(null)
@@ -915,12 +967,9 @@ export function UnifiedParkMap({
     if (highlightedLotId) {
       setDismissedHighlightId(highlightedLotId)
     }
-    if (activeSectionBounds) {
-      mapRef.current?.flyToBounds(activeSectionBounds, {
-        padding: [36, 36],
-        maxZoom: 3.5,
-        duration: prefersReducedMotion() ? 0 : 0.45,
-      })
+    const map = mapRef.current
+    if (map && activeSectionPoints) {
+      flyTo(fitCamera(map, activeSectionPoints, { bearing: activeBearing, padding: SECTION_PADDING }), 700)
     }
   }
 
@@ -932,18 +981,22 @@ export function UnifiedParkMap({
   }
 
   function handleZoomIn() {
-    mapRef.current?.zoomIn(0.5)
+    mapRef.current?.zoomIn({ duration: prefersReducedMotion() ? 0 : 300 })
   }
 
   function handleZoomOut() {
-    mapRef.current?.zoomOut(0.5)
+    mapRef.current?.zoomOut({ duration: prefersReducedMotion() ? 0 : 300 })
+  }
+
+  function handleResetNorth() {
+    mapRef.current?.resetNorth({ duration: prefersReducedMotion() ? 0 : 400 })
   }
 
   function handleResetView() {
     if (activeSectionId) {
       handleBackToSection()
-    } else {
-      mapRef.current?.fitBounds(OVERVIEW_FIT_BOUNDS, { padding: [16, 16] })
+    } else if (mapRef.current) {
+      flyTo(overviewCamera(mapRef.current), 700)
     }
   }
 
@@ -1206,6 +1259,28 @@ export function UnifiedParkMap({
             </div>
           )}
 
+          {!activeSectionId && (
+            <div
+              className="pointer-events-none absolute bottom-3 right-16 z-[400] hidden sm:block rounded-lg border px-3 py-2 shadow-sm backdrop-blur-sm"
+              style={{ backgroundColor: 'rgba(255, 255, 255, 0.92)', borderColor: 'var(--color-border-subtle)' }}
+            >
+              <div className="flex items-baseline justify-between gap-6">
+                <span className="text-[13px] font-semibold" style={{ fontFamily: 'var(--font-display)', color: 'var(--color-ink-primary)' }}>
+                  Mt. Zion Memorial Park · Rosales
+                </span>
+                <span className="text-[9px] font-bold tracking-[0.12em]" style={{ color: 'var(--color-brand-primary)' }}>
+                  SITE PLAN
+                </span>
+              </div>
+              <div className="mt-1 grid grid-cols-2 gap-x-5 text-[9px] tracking-[0.06em]" style={{ color: 'var(--color-ink-secondary)' }}>
+                <span>Brgy. Palakipak, Rosales, Pangasinan</span>
+                <span>PHASE 1 · 47,001.00 SQM</span>
+                <span>Traced from official sectional maps (2024)</span>
+                <span>PHASE 2 · 37,382.00 SQM</span>
+              </div>
+            </div>
+          )}
+
           {/* Accessible Zoom & Reset Controls (44x44px min touch targets) */}
           <div
             className="absolute bottom-3 right-3 z-[400] flex flex-col gap-1.5"
@@ -1237,6 +1312,24 @@ export function UnifiedParkMap({
               }}
             >
               <Minus className="h-5 w-5" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={handleResetNorth}
+              aria-label="Point the map north"
+              title="Point the map north"
+              className="flex h-11 w-11 items-center justify-center rounded-xl border shadow-sm cursor-pointer"
+              style={{
+                backgroundColor: 'var(--color-surface-card)',
+                borderColor: 'var(--color-border-subtle)',
+                color: 'var(--color-brand-primary)',
+              }}
+            >
+              <Compass
+                className="h-5 w-5"
+                aria-hidden="true"
+                style={{ transform: `rotate(${-bearing - 45}deg)`, transition: 'transform 120ms linear' }}
+              />
             </button>
             <button
               type="button"

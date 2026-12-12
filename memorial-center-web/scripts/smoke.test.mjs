@@ -38,6 +38,9 @@ async function loadBundledAppModules() {
     export { paymentService } from ${JSON.stringify(path.join(srcDir, 'services/paymentService.ts'))};
     export { deceasedService } from ${JSON.stringify(path.join(srcDir, 'services/deceasedService.ts'))};
     export { sectionService } from ${JSON.stringify(path.join(srcDir, 'services/sectionService.ts'))};
+    export { projectSectionLotsToOverview } from ${JSON.stringify(
+      path.join(srcDir, 'features/map/overviewProjection.ts'),
+    )};
   `
 
   const bundle = await rolldown({
@@ -376,6 +379,27 @@ test('section outlines on the overview never overlap roads or pathwalks', () => 
     const ring = section.overviewPolygonCoords.map(([lat, lng]) => [lng, 800 - lat])
     const area = overlapArea([polygon([closeRing(ring)])], blockers)
     assert.ok(area < OVERLAP_EPSILON, `${section.id} overlaps the road network by ${area.toFixed(3)}`)
+  }
+})
+
+function pointInRing([x, y], ring) {
+  let inside = false
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i]
+    const [xj, yj] = ring[j]
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside
+  }
+  return inside
+}
+
+test('on the overview every lot sits inside its own lawn', () => {
+  for (const section of app.SEED_SECTIONS) {
+    const lots = app.SEED_LOTS.filter((lot) => lot.sectionId === section.id)
+    const placed = app.projectSectionLotsToOverview(section, lots)
+    const outside = placed.filter((lot) =>
+      lot.polygonCoords.some((pt) => !pointInRing(pt, section.overviewPolygonCoords)),
+    )
+    assert.equal(outside.length, 0, `${section.id}: ${outside.length} lots cross the lawn edge`)
   }
 })
 

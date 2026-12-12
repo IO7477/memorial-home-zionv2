@@ -1,3 +1,4 @@
+import { SECTION_FITS } from '../../data/sectionFits'
 import type { CoordinatePair, Lot, ParkSection } from '../../types/schemas'
 
 export interface SectionAlignmentSpec {
@@ -79,13 +80,28 @@ export function computeConvexHull(points: CoordinatePair[]): CoordinatePair[] {
 }
 
 /**
- * Rigidly rotates and uniformly scales a section's digitized sheet lots into that
+ * Places a section's digitized sheet lots on the Park Overview (1000x800 CRS.Simple space).
+ * Uses the fitted placement from SECTION_FITS when there is one; otherwise rigidly rotates and uniformly scales a section's digitized sheet lots into that
  * section's true Park Overview footprint (1000x800 Leaflet CRS.Simple space) so zooming
  * into any lawn reveals its blocks and plots aligned in place with real park roads.
  */
 export function projectSectionLotsToOverview(section: ParkSection, sectionLots: Lot[]): Lot[] {
   if (sectionLots.length === 0 || section.overviewPolygonCoords.length < 3) {
     return sectionLots
+  }
+
+  // Fitted placement (scripts/site-plan/fit_sections.py): every lot inside its lawn.
+  const fit = SECTION_FITS[section.id]
+  if (fit) {
+    const [a, b, c, d, e, f] = fit
+    const sheetH = section.bounds[1][0]
+    return sectionLots.map((lot) => ({
+      ...lot,
+      polygonCoords: lot.polygonCoords.map(([lat, lng]) => {
+        const sy = sheetH - lat
+        return [OVERVIEW_SVG_HEIGHT - (d * lng + e * sy + f), a * lng + b * sy + c] as CoordinatePair
+      }),
+    }))
   }
 
   const alignment = SECTION_ALIGNMENT[section.id] ?? { baseDeg: -20, rotDeg: 0 as const }

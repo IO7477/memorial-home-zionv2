@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "./styles/design-tokens.css";
 @import "leaflet/dist/leaflet.css";
+@import "maplibre-gl/dist/maplibre-gl.css";
 
 @layer base {
   body {
@@ -32,4 +33,28 @@
 
 [data-density='minimal'] .mhz-ov-landmark {
   transform: scale(0.82);
+}
+
+/* MapLibre park map */
+.maplibregl-map {
+  font-family: var(--font-sans);
+}
+
+.mhz-map-marker {
+  pointer-events: none;
+}
+
+.mhz-map-tooltip .maplibregl-popup-content {
+  padding: 5px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--color-border-subtle);
+  box-shadow: 0 2px 8px rgba(26, 29, 32, 0.12);
+  font-size: 12px;
+  color: var(--color-ink-primary);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.mhz-map-tooltip .maplibregl-popup-tip {
+  display: none;
 }
