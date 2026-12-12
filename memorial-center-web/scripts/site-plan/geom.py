@@ -66,6 +66,8 @@ SECTION_POINTS = {
 }
 # Plaza of Hope is the strip west of Chrysanthemum Lane's bend; the corner past it is open lawn.
 SECTION_CLIP = {'plaza-of-hope-1': Polygon(Bs([(900, 0), (1600, 0), (1600, 400), (900, 400)]))}
+# Label spots chosen by hand where the automatic one crowds a neighbour's label (board px).
+LABEL_AT = {'memory-lawns-4': B(860, 960)}
 ML6_POINT = B(1150, 1110)          # Memory Lawn 6-A / 6-B share this lawn
 EMERALD4_POINT = B(1880, 1060)     # the large lawn east of Rose Lane; Emerald Lawns 4 is its SW corner
 UTILITY_POINT = B(1600, 1310)      # strip between Tulip Drive and the south perimeter road

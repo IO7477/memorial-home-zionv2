@@ -39,6 +39,8 @@ ROAD_INFO = [
 RAW_ROADS = [(rid, name, row, G.board_width(BT.ROADS[rid][0]), kind, G.Bs(BT.ROADS[rid][1]))
              for rid, name, row, kind in ROAD_INFO]
 ROUNDABOUT = ('orchids', 'Orchids Road', 8)
+# Ends that stop at the property line, not at another road (Chrysanthemum Lane tees into Hydrangea).
+FREE_ENDS = {('hydrangea', 'start')}
 
 # Pathwalks keep at least 6 px so they read on the overview.
 RAW_PATHS = [(pid, max(6.0, G.board_width(w)), G.Bs(pts)) for pid, (w, pts) in BT.PATHS.items()]
@@ -86,7 +88,7 @@ def build_network():
     for _ in range(2):
         for rid in ids:
             for end in ('start', 'end'):
-                if roads[rid]['caps'][end] == 'round':
+                if roads[rid]['caps'][end] == 'round' or (rid, end) in FREE_ENDS:
                     continue
                 p = _end(roads[rid]['axis'], end)
                 best = None
@@ -105,6 +107,10 @@ def build_network():
                     q = oline.interpolate(oline.project(p))
                     roads[rid]['axis'] = _set_end(roads[rid]['axis'], end, q)
                     junctions.append(dict(road=rid, end=end, target=oid, type='tee', point=(q.x, q.y)))
+
+    for rid, end in FREE_ENDS:
+        q = _end(roads[rid]['axis'], end)
+        junctions.append(dict(road=rid, end=end, target='property-line', type='boundary', point=(q.x, q.y)))
 
     # 3) surfaces
     bufs = {}

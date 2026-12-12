@@ -338,7 +338,7 @@ export interface ParkJunction {
   end: 'start' | 'end'
   /** Road id, 'road:<id>' / 'path:<id>' for pathwalks, 'pad' or 'property-line'. */
   target: string
-  type: 'corner' | 'tee' | 'path'
+  type: 'corner' | 'tee' | 'path' | 'boundary'
   point: SitePoint
 }
 
@@ -453,6 +453,13 @@ for sid, g0 in sec_s.items():
         raise SystemExit(f'section {sid} has no area (area before coverage: {sec_s[sid].area:.1f})')
     g = biggest(COV[('sec', sid)])
     lp = polylabel(g, tolerance=0.3)
+    # Prefer the lawn's middle when it is roomy enough; the widest point of a long lawn can sit at
+    # one end, beside a neighbour's label.
+    cen = g.centroid
+    if g.contains(cen) and g.exterior.distance(cen) >= 0.6 * g.exterior.distance(lp):
+        lp = cen
+    if sid in G.LABEL_AT:
+        lp = Point(T(*G.LABEL_AT[sid]))
     pts = list(g.exterior.coords)[:-1]
     out[sid] = dict(points=[[round(x, 1), round(y, 1)] for x, y in pts], label=[round(lp.x, 1), round(lp.y, 1)])
 rp = polylabel(res_s, tolerance=0.5)

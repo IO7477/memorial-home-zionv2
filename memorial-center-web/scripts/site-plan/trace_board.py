@@ -55,11 +55,56 @@ EXTEND = {'pw-emerald': (1600, 1160)}
 # Carnation Avenue runs on under the gate marker to the highway.
 EXTEND_START = {'carnation': (330, 640)}
 # Where several roads meet end to end, their ends are set to one shared point (board px).
-JUNCTIONS = [(1405, 1255), (2100, 705), (2167, 633), (962, 296)]
+JUNCTIONS = [(1405, 1255), (2100, 705), (2167, 633)]
+# Hydrangea Road runs straight on to the property line (Chrysanthemum Lane tees into it).
+PROPERTY_LINE = ((311, 557), (1700, 0))
+TO_PROPERTY_LINE = {'hydrangea'}
 # Widths read off the board where the distance transform is misled by a junction along the
 # whole of a short link.
 WIDTH_OVERRIDE = {'chrys-link': 26.0, 'east-link': 44.0}
+# How far (board px, ~0.7 m) a traced line may wander before it counts as a turn.
+STRAIGHT_TOL = 6.0
 SPOKE_TARGETS = {'W': (994, 724), 'N': (1224, 542), 'E': (1386, 793), 'S': (1141, 956)}
+
+
+def _cross(a, b):
+    return float(a[0] * b[1] - a[1] * b[0])
+
+
+def straighten(line, tol):
+    """Replace a traced polyline by straight runs: Douglas-Peucker finds where the road turns, each
+    run is refitted to all the traced points along it (least squares), and neighbouring runs meet
+    at the intersection of their fitted lines. Curves become a few short runs, which the generator
+    smooths again."""
+    pts = np.array(line, np.float64)
+    if len(pts) < 3:
+        return line
+    keep = cv2.approxPolyDP(pts.astype(np.float32).reshape(-1, 1, 2), tol, False).reshape(-1, 2)
+    idx = [int(np.argmin(np.hypot(*(pts - k).T))) for k in keep]
+    fits = []
+    for a, c in zip(idx, idx[1:]):
+        seg = pts[a:c + 1]
+        vx, vy, x0, y0 = cv2.fitLine(seg.astype(np.float32), cv2.DIST_L2, 0, 0.01, 0.01).ravel()
+        fits.append((np.array([x0, y0]), np.array([vx, vy])))
+    # merge runs that are almost in line
+    merged = [fits[0]]
+    for f in fits[1:]:
+        if abs(_cross(merged[-1][1], f[1])) < np.sin(np.radians(2.5)):
+            continue
+        merged.append(f)
+    def proj(p, f):
+        o, d = f
+        return o + d * np.dot(p - o, d)
+    out = [proj(pts[0], merged[0])]
+    for f, g in zip(merged, merged[1:]):
+        (o1, d1), (o2, d2) = f, g
+        t = _cross(o2 - o1, d2) / _cross(d1, d2)
+        corner = o1 + d1 * t
+        near = pts[int(np.argmin(np.hypot(*(pts - corner).T)))]
+        # at a gentle bend the two fitted lines can meet far from the road: keep the traced point
+        out.append(corner if np.hypot(*(corner - near)) <= tol else near)
+    out.append(proj(pts[-1], merged[-1]))
+    return [(round(float(x), 1), round(float(y), 1)) for x, y in out]
 
 
 def load_board():
@@ -143,17 +188,26 @@ def main():
             k = np.polyfit(pts[keep, 1], pts[keep, 0], 3)
             ys_ = np.linspace(pts[0, 1], pts[-1, 1], 22)
             line = [(round(float(np.polyval(k, y)), 1), round(float(y), 1)) for y in ys_]
+        if rid != 'macarthur':
+            line = straighten(line, STRAIGHT_TOL)
         if rid in EXTEND_START:
             line = [EXTEND_START[rid]] + line
+        if rid in TO_PROPERTY_LINE:
+            (ax_, ay_), (bx_, by_) = line[0], line[1]
+            (px_, py_), (qx_, qy_) = PROPERTY_LINE
+            d1 = np.array([bx_ - ax_, by_ - ay_]); d2 = np.array([qx_ - px_, qy_ - py_])
+            t = _cross(np.array([px_ - ax_, py_ - ay_]), d2) / _cross(d1, d2)
+            line[0] = (round(float(ax_ + d1[0] * t), 1), round(float(ay_ + d1[1] * t), 1))
         for jx, jy in JUNCTIONS:
             for i in (0, -1):
-                if np.hypot(line[i][0] - jx, line[i][1] - jy) < 45:
+                if np.hypot(line[i][0] - jx, line[i][1] - jy) < 60:
                     line[i] = (float(jx), float(jy))
         lines.append(f"    '{rid}': ({w}, {line}),")
         print(f'{rid:18s} width {w:5.1f}  {len(line)} pts')
     lines += ['}', '', 'PATHS = {']
     for pid, wps in PATHS.items():
         line, w = route(wps)
+        line = straighten(line, STRAIGHT_TOL * 1.5)
         if pid in EXTEND:
             line = line + [EXTEND[pid]]
         lines.append(f"    '{pid}': ({w}, {line}),")
