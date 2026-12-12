@@ -59,10 +59,10 @@ export function StaffMapEditorPage() {
     if (!activeSectionId || !el || prefersReducedMotion()) return
 
     const anim = animate(el, {
+      scale: [0.96, 1],
       opacity: [0, 1],
-      translateY: [8, 0],
-      duration: 180,
-      ease: 'outQuad',
+      duration: 350,
+      ease: 'outCubic',
     })
 
     return () => {

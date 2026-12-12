@@ -67,8 +67,15 @@ export function ParkOverviewMap({ mode, onSelectSection }: ParkOverviewMapProps)
   const mapRef = useRef<L.Map | null>(null)
   const sectionsLayerRef = useRef<L.LayerGroup | null>(null)
   const noticeRef = useRef<HTMLDivElement | null>(null)
+  const onSelectSectionRef = useRef(onSelectSection)
+  const isZoomingSectionRef = useRef(false)
+  const zoomTimeoutRef = useRef<number | null>(null)
 
   const [comingSoonNotice, setComingSoonNotice] = useState<string | null>(null)
+
+  useEffect(() => {
+    onSelectSectionRef.current = onSelectSection
+  }, [onSelectSection])
 
   const sectionsQuery = useQuery({
     queryKey: ['sections'],
@@ -178,6 +185,11 @@ export function ParkOverviewMap({ mode, onSelectSection }: ParkOverviewMapProps)
     resizeObserver?.observe(container)
 
     return () => {
+      if (zoomTimeoutRef.current !== null) {
+        window.clearTimeout(zoomTimeoutRef.current)
+        zoomTimeoutRef.current = null
+      }
+      isZoomingSectionRef.current = false
       resizeObserver?.disconnect()
       sectionsLayerRef.current = null
       mapRef.current = null
@@ -233,13 +245,40 @@ export function ParkOverviewMap({ mode, onSelectSection }: ParkOverviewMapProps)
       })
 
       polygon.on('click', () => {
-        if (section.isDigitized) {
-          onSelectSection(section.id)
-        } else {
+        if (!section.isDigitized) {
           setComingSoonNotice(
             `${section.name} (${section.pageRef}) is scheduled for blueprint digitization.`,
           )
+          return
         }
+
+        if (isZoomingSectionRef.current) return
+
+        const map = mapRef.current
+        if (!map || prefersReducedMotion()) {
+          onSelectSectionRef.current(section.id)
+          return
+        }
+
+        isZoomingSectionRef.current = true
+        polygon.closeTooltip()
+        polygon.setStyle({
+          color: '#C5A059',
+          weight: 3.5,
+          fillOpacity: 0.45,
+        })
+
+        map.flyToBounds(L.latLngBounds(section.overviewPolygonCoords), {
+          duration: 0.55,
+          easeLinearity: 0.25,
+          padding: [24, 24],
+        })
+
+        zoomTimeoutRef.current = window.setTimeout(() => {
+          zoomTimeoutRef.current = null
+          isZoomingSectionRef.current = false
+          onSelectSectionRef.current(section.id)
+        }, 520)
       })
 
       polygon.bindTooltip(

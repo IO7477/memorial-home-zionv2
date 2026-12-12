@@ -5,7 +5,9 @@ import type { ParkSection } from '../../types/schemas'
 interface SectionalHeaderBarProps {
   section: ParkSection | null
   availableLots: number
+  focusedBlockCode?: string | null
   onBackToOverview?: () => void
+  onBackToSection?: () => void
   headerBadge?: string
   rightSlot?: ReactNode
 }
@@ -13,10 +15,14 @@ interface SectionalHeaderBarProps {
 export function SectionalHeaderBar({
   section,
   availableLots,
+  focusedBlockCode = null,
   onBackToOverview,
+  onBackToSection,
   headerBadge,
   rightSlot,
 }: SectionalHeaderBarProps) {
+  const sectionLabel = section?.name ?? 'Section Blueprint'
+
   return (
     <div
       className="relative z-20 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 shadow-xs"
@@ -43,17 +49,31 @@ export function SectionalHeaderBar({
             aria-hidden="true"
           />
 
-          <span
-            className="font-semibold truncate"
-            style={{
-              fontFamily: 'var(--font-display)',
-              color: 'var(--color-ink-primary)',
-            }}
-          >
-            {section?.name ?? 'Section Blueprint'}
-          </span>
+          {focusedBlockCode && onBackToSection ? (
+            <button
+              type="button"
+              onClick={onBackToSection}
+              className="rounded-lg px-2 py-1 font-semibold truncate transition-colors hover:bg-[#E6EFEA] cursor-pointer"
+              style={{
+                fontFamily: 'var(--font-display)',
+                color: 'var(--color-brand-primary)',
+              }}
+            >
+              {sectionLabel}
+            </button>
+          ) : (
+            <span
+              className="font-semibold truncate px-1"
+              style={{
+                fontFamily: 'var(--font-display)',
+                color: 'var(--color-ink-primary)',
+              }}
+            >
+              {sectionLabel}
+            </span>
+          )}
 
-          {section && (
+          {section && !focusedBlockCode && (
             <span
               className="ml-0.5 rounded-full border px-2 py-0.5 text-[11px] font-semibold"
               style={{
@@ -65,6 +85,27 @@ export function SectionalHeaderBar({
             >
               {section.pageRef}
             </span>
+          )}
+
+          {focusedBlockCode && (
+            <>
+              <ChevronRight
+                className="h-3.5 w-3.5 shrink-0"
+                style={{ color: 'var(--color-ink-secondary)' }}
+                aria-hidden="true"
+              />
+              <span
+                className="rounded-full border px-2.5 py-0.5 text-[11px] font-bold"
+                style={{
+                  fontFamily: 'var(--font-mono)',
+                  backgroundColor: 'var(--color-brand-accent-soft)',
+                  borderColor: 'var(--color-brand-accent)',
+                  color: 'var(--color-brand-primary)',
+                }}
+              >
+                Block {focusedBlockCode}
+              </span>
+            </>
           )}
         </nav>
 

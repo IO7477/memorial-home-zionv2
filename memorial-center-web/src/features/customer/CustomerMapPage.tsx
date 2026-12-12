@@ -59,9 +59,9 @@ export function CustomerMapPage() {
     if (!activeSectionId || !el || prefersReducedMotion()) return
 
     const anim = animate(el, {
+      scale: [0.96, 1],
       opacity: [0, 1],
-      translateY: [10, 0],
-      duration: 300,
+      duration: 350,
       ease: 'outCubic',
     })
 
