@@ -1,25 +1,20 @@
 import { useQuery } from '@tanstack/react-query'
-import { animate } from 'animejs'
 import { Calendar, CheckCircle2, Flower2, Info } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { deceasedService } from '../../services/deceasedService'
 import { lotService } from '../../services/lotService'
 import { sectionService } from '../../services/sectionService'
 import type { DeceasedRecord, Inquiry, Lot } from '../../types/schemas'
-import { prefersReducedMotion } from '../../utils/motion'
-import { BlueprintMap } from '../map/BlueprintMap'
-import { ParkOverviewMap } from '../map/ParkOverviewMap'
+import { UnifiedParkMap } from '../map/UnifiedParkMap'
 import { InquiryHoldForm } from './InquiryHoldForm'
 
 export function CustomerMapPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const sectionParam = searchParams.get('section')
   const highlightedLotId = searchParams.get('lot')
-  const isBlockPickerOpen = searchParams.get('dev') === 'picker'
 
   const [submittedByLot, setSubmittedByLot] = useState<Record<string, Inquiry>>({})
-  const level2Ref = useRef<HTMLDivElement | null>(null)
 
   const sectionsQuery = useQuery({
     queryKey: ['sections'],
@@ -49,27 +44,6 @@ export function CustomerMapPage() {
     queryFn: () => deceasedService.getAll(),
   })
 
-  const activeSection = useMemo(
-    () => (sectionsQuery.data ?? []).find((s) => s.id === activeSectionId) ?? null,
-    [sectionsQuery.data, activeSectionId],
-  )
-
-  useEffect(() => {
-    const el = level2Ref.current
-    if (!activeSectionId || !el || prefersReducedMotion()) return
-
-    const anim = animate(el, {
-      scale: [0.96, 1],
-      opacity: [0, 1],
-      duration: 350,
-      ease: 'outCubic',
-    })
-
-    return () => {
-      anim.revert()
-    }
-  }, [activeSectionId])
-
   const deceasedByLotId = useMemo(() => {
     const map = new Map<string, DeceasedRecord>()
     for (const record of deceasedRecords) {
@@ -77,12 +51,6 @@ export function CustomerMapPage() {
     }
     return map
   }, [deceasedRecords])
-
-  function handleCloseBlockPicker() {
-    const next = new URLSearchParams(searchParams)
-    next.delete('dev')
-    setSearchParams(next)
-  }
 
   function renderInspectorFooter(lot: Lot) {
     const submitted = submittedByLot[lot.id]
@@ -225,29 +193,13 @@ export function CustomerMapPage() {
         </header>
       )}
 
-      {activeSectionId ? (
-        <div ref={level2Ref}>
-          <BlueprintMap
-            key={activeSectionId}
-            mode="customer"
-            sectionId={activeSectionId}
-            section={activeSection}
-            allSections={sectionsQuery.data}
-            sectionTitle={activeSection?.name}
-            highlightedLotId={highlightedLotId}
-            isBlockPickerOpen={isBlockPickerOpen}
-            onBackToOverview={() => setSearchParams({})}
-            onNavigateSection={(targetId) => setSearchParams({ section: targetId })}
-            onCloseBlockPicker={handleCloseBlockPicker}
-            renderInspectorFooter={renderInspectorFooter}
-          />
-        </div>
-      ) : (
-        <ParkOverviewMap
-          mode="customer"
-          onSelectSection={(sectionId) => setSearchParams({ section: sectionId })}
-        />
-      )}
+      <UnifiedParkMap
+        mode="customer"
+        activeSectionId={activeSectionId}
+        highlightedLotId={highlightedLotId}
+        onSelectSection={(nextId) => setSearchParams(nextId ? { section: nextId } : {})}
+        renderInspectorFooter={renderInspectorFooter}
+      />
     </div>
   )
 }

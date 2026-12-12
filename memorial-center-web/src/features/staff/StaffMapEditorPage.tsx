@@ -1,16 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
-import { animate } from 'animejs'
 import { Eye } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { StaffToastBanner } from '../../components/StaffToastBanner'
 import { lotService } from '../../services/lotService'
 import { sectionService } from '../../services/sectionService'
 import type { Lot } from '../../types/schemas'
-import { prefersReducedMotion } from '../../utils/motion'
 import { useAuth } from '../auth/authContext'
-import { BlueprintMap } from '../map/BlueprintMap'
-import { ParkOverviewMap } from '../map/ParkOverviewMap'
+import { UnifiedParkMap } from '../map/UnifiedParkMap'
 import { StaffLotEditForm } from './StaffLotEditForm'
 import { CAN_EDIT_MAP_LOTS, hasStaffAccess } from './staffPermissions'
 
@@ -19,10 +16,8 @@ export function StaffMapEditorPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const sectionParam = searchParams.get('section')
   const highlightedLotId = searchParams.get('lot')
-  const isBlockPickerOpen = searchParams.get('dev') === 'picker'
 
   const [savedNotice, setSavedNotice] = useState<string | null>(null)
-  const level2Ref = useRef<HTMLDivElement | null>(null)
 
   const canEdit = hasStaffAccess(user?.role, CAN_EDIT_MAP_LOTS)
 
@@ -48,33 +43,6 @@ export function StaffMapEditorPage() {
     }
     return null
   }, [sectionParam, sectionsQuery.data, highlightedLotId, allLotsQuery.data])
-
-  const activeSection = useMemo(
-    () => (sectionsQuery.data ?? []).find((s) => s.id === activeSectionId) ?? null,
-    [sectionsQuery.data, activeSectionId],
-  )
-
-  useEffect(() => {
-    const el = level2Ref.current
-    if (!activeSectionId || !el || prefersReducedMotion()) return
-
-    const anim = animate(el, {
-      scale: [0.96, 1],
-      opacity: [0, 1],
-      duration: 350,
-      ease: 'outCubic',
-    })
-
-    return () => {
-      anim.revert()
-    }
-  }, [activeSectionId])
-
-  function handleCloseBlockPicker() {
-    const next = new URLSearchParams(searchParams)
-    next.delete('dev')
-    setSearchParams(next)
-  }
 
   function renderInspectorFooter(lot: Lot) {
     if (!canEdit) {
@@ -133,30 +101,14 @@ export function StaffMapEditorPage() {
         )
       )}
 
-      {activeSectionId ? (
-        <div ref={level2Ref}>
-          <BlueprintMap
-            key={activeSectionId}
-            mode="staff"
-            sectionId={activeSectionId}
-            section={activeSection}
-            allSections={sectionsQuery.data}
-            sectionTitle={activeSection?.name}
-            highlightedLotId={highlightedLotId}
-            isBlockPickerOpen={isBlockPickerOpen}
-            headerBadge={!canEdit ? 'View Only' : undefined}
-            onBackToOverview={() => setSearchParams({})}
-            onNavigateSection={(targetId) => setSearchParams({ section: targetId })}
-            onCloseBlockPicker={handleCloseBlockPicker}
-            renderInspectorFooter={renderInspectorFooter}
-          />
-        </div>
-      ) : (
-        <ParkOverviewMap
-          mode="staff"
-          onSelectSection={(sectionId) => setSearchParams({ section: sectionId })}
-        />
-      )}
+      <UnifiedParkMap
+        mode="staff"
+        activeSectionId={activeSectionId}
+        highlightedLotId={highlightedLotId}
+        headerBadge={!canEdit ? 'View Only' : undefined}
+        onSelectSection={(nextId) => setSearchParams(nextId ? { section: nextId } : {})}
+        renderInspectorFooter={renderInspectorFooter}
+      />
     </div>
   )
 }
