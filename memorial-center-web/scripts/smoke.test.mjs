@@ -434,7 +434,7 @@ test('every road/path end is snapped: tees sit on the target centerline, corners
   }
   // every internal road except the highway and the free perimeter ends is connected at both ends
   const connected = new Set(app.PARK_JUNCTIONS.map((j) => `${j.road}:${j.end}`))
-  for (const id of ['carnation', 'hydrangea', 'calla', 'rose', 'gardenia', 'tulip', 'access-ml4-ml6']) {
+  for (const id of ['carnation', 'hydrangea', 'calla', 'rose', 'gardenia', 'tulip', 'tulip-west', 'ml6-south', 'chrys-link', 'east-link']) {
     assert.ok(connected.has(`${id}:start`) && connected.has(`${id}:end`), `${id} has a dangling end`)
   }
 })

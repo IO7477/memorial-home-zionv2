@@ -11,45 +11,37 @@ import math
 from shapely.geometry import LineString, Point, Polygon, MultiLineString
 from shapely.ops import unary_union, nearest_points
 import geom as G
+import board_trace as BT
 
 CORNER_TOL = 22
 TEE_TOL = 48
 PATH_TOL = 44
 
-# id, display name, ROW metres (from sectional PDF) or None, width (photo px), kind, raw centerline
-RAW_ROADS = [
-    ('macarthur', 'MacArthur Highway', None, 74, 'highway',
-     [(-30, 330), (128, 600), (230, 800), (292, 1000), (330, 1200), (352, 1440)]),
-    ('carnation', 'Carnation Avenue', 10, 36, 'road',
-     [(236, 756), (296, 744), (345, 736), (400, 726), (480, 724), (560, 742), (640, 768), (706, 793)]),
-    ('hydrangea', 'Hydrangea Road', 10, 26, 'road', [(686, 506), (768, 672)]),
-    ('chrysanthemum', 'Chrysanthemum Lane', 8, 26, 'road',
-     [(686, 506), (1100, 350), (1145, 338), (1175, 343), (1193, 360), (1205, 380), (1232, 430), (1515, 790)]),
-    ('tulip', 'Tulip Drive', 8, 28, 'road',
-     [(1515, 790), (1525, 850), (1517, 915), (1490, 978), (1447, 1030), (1392, 1067), (1335, 1093), (1000, 1222), (842, 1286)]),
-    ('calla', 'Calla Lily Road', 8, 28, 'road', [(997, 744), (1362, 604)]),
-    ('rose', 'Rose Lane', 7, 26, 'road', [(1070, 362), (1330, 1094)]),
-    ('gardenia', 'Gardenia Drive', 8, 28, 'road', [(903, 952), (995, 1192)]),
-    ('perimeter-east', 'East perimeter road', None, 36, 'road', [(1222, 262), (1580, 740)]),
-    ('perimeter-west', 'West perimeter road', None, 40, 'road',
-     [(365, 1165), (428, 1138), (500, 1104), (650, 1055), (700, 1100), (760, 1158), (810, 1222), (850, 1290), (872, 1380)]),
-    ('perimeter-south', 'South perimeter road', None, 38, 'road',
-     [(872, 1380), (1050, 1305), (1250, 1228), (1440, 1186), (1500, 1172), (1700, 1092), (1905, 1030)]),
-    ('access-ml4-ml6', 'Access road', None, 20, 'road', [(650, 1055), (738, 950)]),
+# id, display name, ROW metres (from sectional PDF) or None, kind. Centrelines and widths come
+# from the traced park board (board_trace.py), converted into working px by geom.B().
+ROAD_INFO = [
+    ('macarthur', 'MacArthur Highway', None, 'highway'),
+    ('carnation', 'Carnation Avenue', 10, 'road'),
+    ('hydrangea', 'Hydrangea Road', 10, 'road'),
+    ('chrysanthemum', 'Chrysanthemum Lane', 8, 'road'),
+    ('tulip', 'Tulip Drive', 8, 'road'),
+    ('tulip-west', 'Tulip Drive', 8, 'road'),
+    ('calla', 'Calla Lily Road', 8, 'road'),
+    ('rose', 'Rose Lane', 7, 'road'),
+    ('gardenia', 'Gardenia Drive', 8, 'road'),
+    ('perimeter-east', 'East perimeter road', None, 'road'),
+    ('chrys-link', 'Access lane', None, 'road'),
+    ('east-link', 'East perimeter road', None, 'road'),
+    ('perimeter-west', 'West perimeter road', None, 'road'),
+    ('perimeter-south', 'South perimeter road', None, 'road'),
+    ('ml6-south', 'Access lane', None, 'road'),
 ]
+RAW_ROADS = [(rid, name, row, G.board_width(BT.ROADS[rid][0]), kind, G.Bs(BT.ROADS[rid][1]))
+             for rid, name, row, kind in ROAD_INFO]
 ROUNDABOUT = ('orchids', 'Orchids Road', 8)
 
-RAW_PATHS = [
-    ('pw-ml1-ml5', 9, [(478, 566), (556, 748)]),
-    ('pw-ml2-ml4', 9, [(548, 760), (652, 1052)]),
-    ('pw-ml2-lower', 12, [(430, 958), (592, 896)]),
-    ('pw-gentle-acres', 8, [(902, 428), (1000, 714)]),
-    ('pw-dignity', 8, [(992, 1130), (1320, 1044)]),
-    ('pw-emerald', 7, [(1010, 760), (1118, 1058)]),
-    ('pw-peace', 7, [(828, 1222), (990, 1172)]),
-    ('pw-chrysanthemum-link', 8, [(1290, 500), (1336, 470)]),
-    ('pw-reserve-link', 9, [(1520, 792), (1572, 744)]),
-]
+# Pathwalks keep at least 6 px so they read on the overview.
+RAW_PATHS = [(pid, max(6.0, G.board_width(w)), G.Bs(pts)) for pid, (w, pts) in BT.PATHS.items()]
 
 
 def circle_axis():
@@ -151,8 +143,8 @@ def build_network():
     highway = bufs['macarthur']
     streets = unary_union([g for k, g in bufs.items() if k != 'macarthur']).difference(highway)
 
-    order = ['macarthur', 'orchids', 'carnation', 'perimeter-west', 'perimeter-south', 'perimeter-east',
-             'chrysanthemum', 'tulip', 'calla', 'rose', 'gardenia', 'hydrangea', 'access-ml4-ml6']
+    order = ['macarthur', 'orchids', 'carnation', 'perimeter-west', 'perimeter-south', 'perimeter-east', 'east-link',
+             'chrysanthemum', 'chrys-link', 'tulip', 'tulip-west', 'calla', 'rose', 'gardenia', 'hydrangea', 'ml6-south']
     assert set(order) == set(bufs), set(bufs) ^ set(order)
     pieces, taken = {}, None
     for rid in order:

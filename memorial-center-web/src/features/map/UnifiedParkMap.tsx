@@ -6,6 +6,7 @@ import { Compass, Info, LocateFixed, Minus, Plus, RotateCcw, Trees, X } from 'lu
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { StatusBadge } from '../../components/StatusBadge'
 import { SECTION_FITS } from '../../data/sectionFits'
+import { SITE_LANDMARKS } from '../../data/parkSiteGeo'
 import { svgToLeaflet } from '../../data/sections'
 import { lotService } from '../../services/lotService'
 import { sectionService } from '../../services/sectionService'
@@ -85,12 +86,9 @@ const COMPACT_BADGE_SECTION_IDS = new Set([
   'eternal-lawns-4',
 ])
 
-const LANDMARK_MARKERS: Array<{ id: string; label: string; coords: CoordinatePair }> = [
-  { id: 'lm-admin', label: 'Admin Office', coords: svgToLeaflet(104, 318) },
-  { id: 'lm-gate', label: 'Main Gate', coords: svgToLeaflet(112, 372) },
-  { id: 'lm-chapel', label: 'Chapel', coords: svgToLeaflet(224, 470) },
-  { id: 'lm-reserve', label: 'Reserve Area', coords: svgToLeaflet(860.5, 446.1) },
-]
+const LANDMARK_MARKERS: Array<{ id: string; label: string; coords: CoordinatePair }> = SITE_LANDMARKS.map(
+  (landmark) => ({ id: landmark.id, label: landmark.label, coords: svgToLeaflet(landmark.at[0], landmark.at[1]) }),
+)
 
 const MAX_ZOOM = 17.5
 const OVERVIEW_PADDING = 16

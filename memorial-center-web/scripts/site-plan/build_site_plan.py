@@ -55,37 +55,38 @@ disk = Point(G.CIRCLE_C).buffer(G.CIRCLE_R + G.CIRCLE_W / 2, resolution=96)
 inner = Point(G.CIRCLE_C).buffer(G.CIRCLE_R - G.CIRCLE_W / 2, resolution=96)
 
 # ------------------------------------------------------------ parcels
-sections = {}
-for sid, cell in G.SECTION_CELLS.items():
-    sections[sid] = biggest(Polygon(cell).intersection(G.GROUND).difference(blockers).difference(disk))
+GROUND = biggest(G.GROUND.difference(net['highway']))
 far = 400
 def ext(p):
     dx, dy = p[0] - G.HUB[0], p[1] - G.HUB[1]; d = math.hypot(dx, dy)
     return (G.HUB[0] + dx / d * far, G.HUB[1] + dy / d * far)
 W, Nn, E, Ss = (ext(G.SPOKES[k]) for k in 'WNES')
-quads = {'NW': Polygon([G.HUB, W, (W[0], Nn[1]), Nn]), 'NE': Polygon([G.HUB, Nn, (E[0], Nn[1]), E]),
-         'SE': Polygon([G.HUB, E, (E[0], Ss[1]), Ss]), 'SW': Polygon([G.HUB, Ss, (W[0], Ss[1]), W])}
+# Quarters of the roundabout island, between consecutive spokes (they are not square on the board).
+def wedge(a, b):
+    return Polygon([G.HUB, a, (a[0] + b[0] - G.HUB[0], a[1] + b[1] - G.HUB[1]), b])
+quads = {'NW': wedge(W, Nn), 'NE': wedge(Nn, E), 'SE': wedge(E, Ss), 'SW': wedge(Ss, W)}
+sections = {}
 for q, poly in quads.items():
     sections[G.QUAD_TO_SECTION[q]] = biggest(inner.intersection(poly).difference(net['spoke_surface']))
-taken = unary_union(list(sections.values()))
-reserve = biggest(Polygon(G.RESERVE_CELL).intersection(G.GROUND).difference(blockers).difference(taken))
-# ------------------------------------------------------------ "Coming soon" sections (March 2026 sheets, no lots yet)
-leftover = G.GROUND.difference(blockers).difference(disk).difference(taken).difference(reserve)
+lawns = GROUND.difference(blockers).difference(disk)
 def lawn_at(pt):
-    return next(c for c in polys(leftover) if c.contains(Point(pt)))
-
-# Whole lawns: each sheet's roads/pathwalks match one lawn exactly.
-sections['memory-lawns-3'] = lawn_at((520, 1020))    # ML-3: block south of Memory Lawn 2
-sections['emerald-lawns-1'] = lawn_at((1040, 950))   # EL-1: Gardenia Dr, Orchids Rd and two pathwalks
+    return next(c for c in polys(lawns) if c.contains(Point(pt)))
+# Whole lawns: on the board every section's lawn is bounded by roads and pathwalks.
+for sid, pt in G.SECTION_POINTS.items():
+    sections[sid] = lawn_at(pt)
+    if sid in G.SECTION_CLIP:
+        sections[sid] = biggest(sections[sid].intersection(G.SECTION_CLIP[sid]))
+taken = unary_union(list(sections.values()))
+reserve = biggest(Polygon(G.RESERVE_CELL).intersection(GROUND).difference(blockers).difference(taken))
 
 # Memory Lawn 6 / 6B share one lawn. On the sheets the blocks run in columns parallel to
 # Gardenia Drive; the column beside it holds 7 blocks of 6B (LO283-LO289) and 6 of ML-6
 # (LO290-LO295), so the boundary sits 7/13 of the way from the Estate of Peace pathwalk
 # to the roundabout, parallel to that pathwalk.
-ml6_lawn = lawn_at((812, 1018))
+ml6_lawn = lawn_at(G.ML6_POINT)
 gard = net['axes']['gardenia']
-peace = net['paths']['pw-peace']['axis']
-s_peace = gard.project(Point(peace.coords[-1]))
+peace = net['axes']['ml6-south']   # north edge of the Estate of Peace
+s_peace = gard.project(Point(peace.coords[0]))
 s_ring = gard.project(Point(gard.coords[0])) + G.CIRCLE_W / 2
 split_pt = gard.interpolate(s_peace - (s_peace - s_ring) * 7 / 13)
 (px0, py0), (px1, py1) = peace.coords[0], peace.coords[-1]
@@ -118,13 +119,14 @@ rw, tw = net['roads']['rose']['width'] / 2, net['roads']['tulip']['width'] / 2
 rect = Polygon([(cx_ + ex * rw, cy_ + ey * rw), (cx_ + ex * (rw + el4_w), cy_ + ey * (rw + el4_w)),
                 (cx_ + ex * (rw + el4_w) - ux * (tw + el4_h), cy_ + ey * (rw + el4_w) - uy * (tw + el4_h)),
                 (cx_ + ex * rw - ux * (tw + el4_h), cy_ + ey * rw - uy * (tw + el4_h))])
-sections['emerald-lawns-4'] = biggest(lawn_at((1392, 992)).intersection(rect))
+# (pulled in a hair so its cut corner at the Rose / Tulip junction stays clear of the road surface)
+sections['emerald-lawns-4'] = biggest(lawn_at(G.EMERALD4_POINT).intersection(rect).buffer(-0.15, join_style=2))
 print('lot pitch (photo px): %.2f x %.2f; Emerald Lawns 4 box %.0f x %.0f' % (lot_w, lot_w * 2.2, el4_w, el4_h))
 taken = unary_union(list(sections.values()))
 
 # Context lawns = whatever ground is left, split naturally by roads and paths (no hand-drawn seams)
-free = G.GROUND.difference(blockers).difference(disk).difference(taken).difference(reserve)
-NAMED = {'utility': (1200, 1190)}
+free = GROUND.difference(blockers).difference(disk).difference(taken).difference(reserve)
+NAMED = {'utility': G.UTILITY_POINT}
 context = {}
 for i, comp in enumerate(sorted(polys(free), key=lambda p: -p.area)):
     if comp.area < 30:
@@ -138,16 +140,10 @@ sec_s = {k: tg(v) for k, v in sections.items()}
 ctx_s = {k: tg(v) for k, v in context.items()}
 util = ctx_s.get('utility')
 res_s = tg(reserve)
-ground = tg(G.GROUND)
+ground = tg(GROUND)
 
 random.seed(7)
-TREE_BANDS = [
-    [(905, 230), (1100, 150), (1290, 180)],
-    [(1300, 330), (1460, 380), (1560, 540), (1700, 620), (1870, 760), (1960, 980)],
-    [(1950, 1120), (1990, 1250)],
-    [(470, 1180), (600, 1200), (730, 1240), (790, 1330)],
-    [(1150, 1300), (1300, 1260), (1420, 1300)],
-]
+TREE_BANDS = G.TREE_BANDS
 trees = []
 for band in TREE_BANDS:
     ln = LineString(band); n = max(3, int(ln.length / 28))
@@ -155,7 +151,7 @@ for band in TREE_BANDS:
         p = ln.interpolate(i / n, normalized=True)
         for _ in range(2):
             x = p.x + random.uniform(-26, 26); y = p.y + random.uniform(-22, 22)
-            if G.GROUND.buffer(14).contains(Point(x, y)) or net['highway'].buffer(10).contains(Point(x, y)):
+            if GROUND.buffer(14).contains(Point(x, y)) or net['highway'].buffer(10).contains(Point(x, y)):
                 continue
             sx, sy = T(x, y); trees.append((sx, sy, random.uniform(7, 12.5)))
 
@@ -172,9 +168,9 @@ for text, mode, pt in CONTEXT_LABELS:
     else:
         x, y = T(*pt)
         ctx_labels.append((text, x, y))
-admin_bldg = Polygon([T(240, 676), T(282, 660), T(292, 692), T(250, 708)])
-chapel_bldg = Polygon([T(318, 818), T(362, 806), T(378, 846), T(334, 860)])
-ux, uy = T(1190, 1190)
+admin_bldg = tg(G.ADMIN_BUILDING)
+chapel_bldg = tg(G.CHAPEL_BUILDING)
+ux, uy = T(*G.UTILITY_POINT)
 
 BASE = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 800" width="1000" height="800">
   <defs>
@@ -419,6 +415,7 @@ for rid, t0, t1, text, row, cls in LABELS:
     seg = substring(ax[rid], t0, t1, normalized=True)
     road_label_lines.append((f'{text} · {row}' if row else text, cls, list(seg.coords)))
 road_label_lines.append(('ORCHIDS ROAD · 8 M ROW', 'rd', arc))
+LANDMARK_TS = ''.join("  { id: '%s', label: '%s', at: [%s, %s] },\n" % (k, lab, f(T(*pt)[0]), f(T(*pt)[1])) for k, (lab, pt) in G.LANDMARKS.items())
 GEO_HEAD = """/**
  * Mt. Zion Memorial Park (Rosales) — Level 1 site artwork as vector geometry for the MapLibre map.
  *
@@ -443,6 +440,8 @@ geo.append("export const SITE_ROAD_LABELS: Array<{ text: string; kind: 'highway'
     f"  {{ text: '{t}', kind: '{'highway' if c == 'hwy' else 'road'}', line: {svg_pts(pts)} }},\n" for t, c, pts in road_label_lines) + ']\n')
 geo.append(f"""/** Roundabout: decorative ring radius (inner edge of Orchids Road) and the hub marker. */
 export const SITE_ROUNDABOUT = {{ center: [{f(cx)}, {f(cy)}] as SitePoint, ringRadius: {f(cr - G.CIRCLE_W * S / 2)}, hub: [{f(hx)}, {f(hy)}] as SitePoint }}
+export const SITE_LANDMARKS: Array<{{ id: string; label: string; at: SitePoint }}> = [
+{LANDMARK_TS}]
 export const SITE_UTILITY_LABEL = {{ text: 'Utility Block', at: [{f(ux)}, {f(uy)}] as SitePoint, rotate: -21 }}
 """)
 open(ROOT / 'src/data/parkSiteGeo.ts', 'w').write('\n'.join(geo))
@@ -450,6 +449,8 @@ open(ROOT / 'src/data/parkSiteGeo.ts', 'w').write('\n'.join(geo))
 # ------------------------------------------------------------ sections + landmarks
 out = {}
 for sid, g0 in sec_s.items():
+    if not polys(COV[('sec', sid)]):
+        raise SystemExit(f'section {sid} has no area (area before coverage: {sec_s[sid].area:.1f})')
     g = biggest(COV[('sec', sid)])
     lp = polylabel(g, tolerance=0.3)
     pts = list(g.exterior.coords)[:-1]

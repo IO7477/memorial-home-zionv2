@@ -1,8 +1,9 @@
 # Level 1 site plan generator
 
-Source geometry for the park overview map (`/map`, `/staff/map` Level 1).
+Source geometry for the park overview map (`/map`, `/staff/map` Level 1), traced from the official park board `source/park-board-2026.pdf`.
 
-- `geom.py` — parcels, pads, property line, roundabout, section cells (traced in photo-pixel space from the park board, checked against the official sectional map PDF).
+- `trace_board.py` — traces the board by colour: roads and pathwalks are routed along the centre of the drawn asphalt between a few rough waypoints, widths come from the distance to the road edge, and the roundabout is fitted to its ring. Writes `board_trace.py`. Needs `pdfimages` (poppler-utils).
+- `geom.py` — parcels, pads, property line and a seed point inside each section's lawn, read off the same board; `B()` converts board pixels into the generator's working space.
 - `network.py` — road and pathwalk centerlines plus the snapping rules:
   - an end that meets another end becomes a shared, rounded corner;
   - an end that meets another road is snapped onto that road's centerline and clipped at its far edge (a T-junction);
@@ -13,10 +14,11 @@ Source geometry for the park overview map (`/map`, `/staff/map` Level 1).
 
 ```bash
 pip install -r scripts/site-plan/requirements.txt
+python scripts/site-plan/trace_board.py    # only after changing a waypoint in it
 python scripts/site-plan/build_site_plan.py
 python scripts/site-plan/fit_sections.py
 npm test
 ```
 
-To move a road, edit its centerline in `network.py` (`RAW_ROADS`) and rebuild. The tests fail if anything overlaps or an end is left unsnapped.
+To move a road, adjust its waypoints in `trace_board.py` (`ROADS`) and rerun the three scripts. The tests fail if anything overlaps or an end is left unsnapped.
 If section outlines change, bump `STORAGE_KEYS.sections` in `src/services/storage.ts` so browsers reload them.

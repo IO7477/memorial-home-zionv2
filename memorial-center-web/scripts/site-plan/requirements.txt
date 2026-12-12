@@ -1,1 +1,5 @@
 shapely>=2.1
+# trace_board.py only
+opencv-python-headless>=4.8
+scikit-image>=0.22
+numpy>=1.26

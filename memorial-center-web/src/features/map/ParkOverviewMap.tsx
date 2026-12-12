@@ -4,6 +4,7 @@ import L from 'leaflet'
 import { Info, LocateFixed, Minus, Plus, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { SITE_PLAN_BASE_URI, SITE_PLAN_LABELS_URI } from '../../data/parkSitePlanArt'
+import { SITE_LANDMARKS } from '../../data/parkSiteGeo'
 import { OVERVIEW_BOUNDS, svgToLeaflet } from '../../data/sections'
 import { lotService } from '../../services/lotService'
 import { sectionService } from '../../services/sectionService'
@@ -55,12 +56,9 @@ const COMPACT_BADGE_SECTION_IDS = new Set([
   'eternal-lawns-4',
 ])
 
-const LANDMARK_MARKERS: Array<{ id: string; label: string; coords: [number, number] }> = [
-  { id: 'lm-admin', label: 'Admin Office', coords: svgToLeaflet(104, 318) },
-  { id: 'lm-gate', label: 'Main Gate', coords: svgToLeaflet(112, 372) },
-  { id: 'lm-chapel', label: 'Chapel', coords: svgToLeaflet(224, 470) },
-  { id: 'lm-reserve', label: 'Reserve Area', coords: svgToLeaflet(860.5, 446.1) },
-]
+const LANDMARK_MARKERS: Array<{ id: string; label: string; coords: [number, number] }> = SITE_LANDMARKS.map(
+  (landmark) => ({ id: landmark.id, label: landmark.label, coords: svgToLeaflet(landmark.at[0], landmark.at[1]) }),
+)
 
 export function ParkOverviewMap({ mode, onSelectSection }: ParkOverviewMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
