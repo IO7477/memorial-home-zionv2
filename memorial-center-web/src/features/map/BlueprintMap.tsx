@@ -57,9 +57,11 @@ export function BlueprintMap({
   const containerRef = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<L.Map | null>(null)
   const lotsLayerRef = useRef<L.LayerGroup | null>(null)
+  const treeMarkersLayerRef = useRef<L.LayerGroup | null>(null)
   const blockLabelsLayerRef = useRef<L.LayerGroup | null>(null)
   const slotLabelsLayerRef = useRef<L.LayerGroup | null>(null)
   const polygonsByIdRef = useRef<Map<string, L.Polygon>>(new Map())
+  const treeMarkersByIdRef = useRef<Map<string, L.CircleMarker>>(new Map())
   const isBlockPickerOpenRef = useRef(isBlockPickerOpen)
   const modeRef = useRef(mode)
   const lastAppliedHighlightRef = useRef<string | null>(null)
@@ -110,7 +112,11 @@ export function BlueprintMap({
   )
 
   const lotGeometryIndex = useMemo(() => {
-    const lotCenters: Array<{ lot: Lot; center: [number, number] }> = []
+    const lotCenters: Array<{
+      lot: Lot
+      center: [number, number]
+      treeCorner: [number, number]
+    }> = []
     const blockBoundsByCode = new Map<
       string,
       { minY: number; maxY: number; minX: number; maxX: number }
@@ -130,6 +136,7 @@ export function BlueprintMap({
       lotCenters.push({
         lot,
         center: [(minY + maxY) / 2, (minX + maxX) / 2],
+        treeCorner: [minY + (maxY - minY) * 0.76, minX + (maxX - minX) * 0.76],
       })
 
       const existing = blockBoundsByCode.get(lot.blockCode)
@@ -202,9 +209,11 @@ export function BlueprintMap({
     L.imageOverlay(vectorBackdropUri, activeBounds).addTo(map)
 
     const lotsLayer = L.layerGroup().addTo(map)
+    const treeMarkersLayer = L.layerGroup().addTo(map)
     const blockLabelsLayer = L.layerGroup().addTo(map)
     const slotLabelsLayer = L.layerGroup().addTo(map)
     const polygonsMap = polygonsByIdRef.current
+    const treeMarkersMap = treeMarkersByIdRef.current
 
     map.fitBounds(activeBounds, { padding: [24, 24] })
     setZoomLevel(map.getZoom())
@@ -230,6 +239,7 @@ export function BlueprintMap({
 
     mapRef.current = map
     lotsLayerRef.current = lotsLayer
+    treeMarkersLayerRef.current = treeMarkersLayer
     blockLabelsLayerRef.current = blockLabelsLayer
     slotLabelsLayerRef.current = slotLabelsLayer
     setMapInstance(map)
@@ -248,7 +258,9 @@ export function BlueprintMap({
       map.off('moveend', handleMoveEnd)
       map.off('mouseout', handleMapMouseOut)
       polygonsMap.clear()
+      treeMarkersMap.clear()
       lotsLayerRef.current = null
+      treeMarkersLayerRef.current = null
       blockLabelsLayerRef.current = null
       slotLabelsLayerRef.current = null
       mapRef.current = null
@@ -258,17 +270,20 @@ export function BlueprintMap({
     }
   }, [sectionId, sectionTitle, activeBounds])
 
-  // Effect 1: Build Canvas lot polygons & block code labels only when lot dataset changes
+  // Effect 1: Build Canvas lot polygons, tree corner cues, and compact block code micro-labels
   useEffect(() => {
     const lotsLayer = lotsLayerRef.current
+    const treeMarkersLayer = treeMarkersLayerRef.current
     const blockLabelsLayer = blockLabelsLayerRef.current
-    if (!lotsLayer || !blockLabelsLayer) return
+    if (!lotsLayer || !treeMarkersLayer || !blockLabelsLayer) return
 
     lotsLayer.clearLayers()
+    treeMarkersLayer.clearLayers()
     blockLabelsLayer.clearLayers()
     polygonsByIdRef.current.clear()
+    treeMarkersByIdRef.current.clear()
 
-    for (const lot of lots) {
+    for (const { lot, treeCorner } of lotGeometryIndex.lotCenters) {
       const polygon = L.polygon(
         lot.polygonCoords,
         getLotPolygonStyle(lot, modeRef.current, {
@@ -294,6 +309,19 @@ export function BlueprintMap({
 
       polygon.addTo(lotsLayer)
       polygonsByIdRef.current.set(lot.id, polygon)
+
+      if (lot.hasTree) {
+        const treeMarker = L.circleMarker(treeCorner, {
+          radius: 2.3,
+          fillColor: '#1B4332',
+          color: '#FFFFFF',
+          weight: 0.8,
+          fillOpacity: 0.92,
+          opacity: 0.95,
+          interactive: false,
+        }).addTo(treeMarkersLayer)
+        treeMarkersByIdRef.current.set(lot.id, treeMarker)
+      }
     }
 
     for (const { blockCode, center } of lotGeometryIndex.blockCenters) {
@@ -301,9 +329,9 @@ export function BlueprintMap({
         interactive: false,
         icon: L.divIcon({
           className: 'mhz-div-icon',
-          iconSize: [44, 14],
-          iconAnchor: [22, 7],
-          html: `<div style="display:inline-flex;align-items:center;justify-content:center;width:44px;padding:1px 4px;border-radius:4px;background:rgba(250,250,250,0.88);border:1px solid rgba(46,94,78,0.28);color:#2E5E4E;font-family:var(--font-mono);font-size:9px;font-weight:700;letter-spacing:0.03em;line-height:1.15;pointer-events:none;user-select:none;">${blockCode}</div>`,
+          iconSize: [0, 0],
+          iconAnchor: [0, 0],
+          html: `<div style="display:inline-flex;align-items:center;justify-content:center;transform:translate(-50%,-50%);padding:0.5px 3.5px;border-radius:3px;background:rgba(255,255,255,0.88);border:1px solid rgba(46,94,78,0.2);color:#2E5E4E;font-family:var(--font-mono);font-size:8.5px;font-weight:700;letter-spacing:0.01em;line-height:1.15;white-space:nowrap;pointer-events:none;user-select:none;">${blockCode}</div>`,
         }),
       }).addTo(blockLabelsLayer)
     }
@@ -312,6 +340,7 @@ export function BlueprintMap({
   // Effect 2: Update Canvas polygon styles in-place on filter, selection, or mode changes
   useEffect(() => {
     const polygonsMap = polygonsByIdRef.current
+    const treeMarkersMap = treeMarkersByIdRef.current
     if (polygonsMap.size === 0) return
 
     for (const lot of lots) {
@@ -325,6 +354,14 @@ export function BlueprintMap({
       polygon.setStyle(
         getLotPolygonStyle(lot, mode, { isDimmed, isSelected, isHighlighted }),
       )
+
+      const treeMarker = treeMarkersMap.get(lot.id)
+      if (treeMarker) {
+        treeMarker.setStyle({
+          fillOpacity: isDimmed ? 0.14 : 0.92,
+          opacity: isDimmed ? 0.18 : 0.95,
+        })
+      }
     }
   }, [lots, matchingIds, selectedLotId, highlightedLotId, mode, isBlockPickerOpen, mapInstance])
 

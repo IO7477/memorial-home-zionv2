@@ -52,6 +52,187 @@ def svg_path(poly):
     return ' '.join('M' + ' L'.join(f'{f(x)} {f(y)}' for x, y in ring) + ' Z' for ring in poly)
 
 
+def ring_area(ring):
+    n = len(ring)
+    if n < 3:
+        return 0.0
+    total = 0.0
+    for i in range(n):
+        x1, y1 = ring[i]
+        x2, y2 = ring[(i + 1) % n]
+        total += x1 * y2 - x2 * y1
+    return abs(total) / 2.0
+
+
+def ring_span(ring):
+    xs = [p[0] for p in ring]
+    ys = [p[1] for p in ring]
+    return max(max(xs) - min(xs), max(ys) - min(ys))
+
+
+def clean_roads(polys):
+    """Drop stray text specks and tiny OCR letter punchout holes from road polygons."""
+    cleaned = []
+    for poly in polys:
+        if not poly or ring_area(poly[0]) < 900.0:
+            continue
+        holes = [r for r in poly[1:] if ring_area(r) >= 4000.0]
+        cleaned.append([poly[0], *holes])
+    return cleaned
+
+
+def clean_pathwalks(polys):
+    """Keep genuine pathwalk strips and building pads while dropping small edge rubble."""
+    cleaned = []
+    for poly in polys:
+        if not poly:
+            continue
+        area = ring_area(poly[0])
+        span = ring_span(poly[0])
+        if area >= 1500.0 or (span >= 75.0 and area >= 300.0):
+            holes = [r for r in poly[1:] if ring_area(r) >= 4000.0]
+            cleaned.append([poly[0], *holes])
+    return cleaned
+
+
+SECTION_ANNOTATIONS = {
+    'memory-lawns-1': {
+        'landmarks': [
+            (62, 92, 130, 44, 'RESERVE AREA'),
+            (324, 108, 136, 46, 'SALES PAVILION'),
+            (500, 108, 48, 30, 'C.R.'),
+            (592, 114, 130, 38, 'ADMIN OFFICE'),
+        ],
+        'roads': [
+            (238, 565, -56, 'CARNATION AVENUE (10.00m R.O.W.)', 13),
+            (500, 1142, 0, '2.00m PATHWALK', 10),
+        ],
+    },
+    'memory-lawns-2': {
+        'landmarks': [
+            (866, 82, 102, 42, 'CHAPEL'),
+            (868, 138, 44, 26, 'C.R.'),
+        ],
+        'roads': [
+            (868, 672, -54, 'CARNATION AVENUE (10.00m R.O.W.)', 12),
+            (325, 860, 0, '2.00m PATHWALK', 10),
+        ],
+    },
+    'memory-lawns-3': {
+        'landmarks': [],
+        'roads': [
+            (560, 940, 0, '2.00m PATHWALK', 10),
+        ],
+    },
+    'memory-lawns-4': {
+        'landmarks': [
+            (64, 122, 46, 26, 'C.R.'),
+        ],
+        'roads': [
+            (585, 514, 0, 'ORCHID ROAD (8.00m R.O.W.)', 12),
+            (922, 396, -58, 'CARNATION AVENUE', 11),
+            (560, 111, 0, '2.00m PATHWALK', 10),
+        ],
+    },
+    'memory-lawns-5': {
+        'landmarks': [],
+        'roads': [
+            (92, 246, -58, 'CARNATION AVENUE', 11),
+            (92, 760, 58, 'ORCHID ROAD', 11),
+            (520, 898, 0, 'HYDRANGEA ROAD (10.00m R.O.W.)', 12),
+        ],
+    },
+    'memory-lawns-6': {
+        'landmarks': [],
+        'roads': [
+            (225, 618, 38, 'GARDENIA DRIVE', 11),
+            (845, 165, -38, 'CARNATION AVENUE', 11),
+        ],
+    },
+    'memory-lawns-6b': {
+        'landmarks': [],
+        'roads': [
+            (896, 275, -68, 'GARDENIA DRIVE', 11),
+            (450, 742, 0, 'TULIP DRIVE', 11),
+        ],
+    },
+    'estate-of-peace-1': {
+        'landmarks': [],
+        'roads': [
+            (500, 86, 0, 'GARDENIA DRIVE (8.00m R.O.W.)', 11),
+            (500, 354, 0, 'TULIP DRIVE (8.00m R.O.W.)', 12),
+        ],
+    },
+    'eternal-lawns-2-west': {
+        'landmarks': [],
+        'roads': [
+            (256, 262, -42, 'ORCHID ROAD (8.00m R.O.W.)', 12),
+            (840, 86, 0, 'CARNATION AVENUE', 11),
+        ],
+    },
+    'eternal-lawns-2-east': {
+        'landmarks': [],
+        'roads': [
+            (742, 262, 42, 'ORCHID ROAD (8.00m R.O.W.)', 12),
+            (180, 86, 0, 'CARNATION AVENUE', 11),
+        ],
+    },
+    'eternal-lawns-3': {
+        'landmarks': [],
+        'roads': [
+            (726, 800, -42, 'ORCHID ROAD (8.00m R.O.W.)', 12),
+            (560, 84, 0, 'CALLA LILY ROAD', 11),
+        ],
+    },
+    'eternal-lawns-4': {
+        'landmarks': [],
+        'roads': [
+            (242, 768, 42, 'ORCHID ROAD (8.00m R.O.W.)', 12),
+            (132, 680, -42, 'GARDENIA DRIVE', 11),
+        ],
+    },
+    'gentle-acres-lawns-1': {
+        'landmarks': [
+            (850, 1185, 86, 36, 'COMFORT RM'),
+        ],
+        'roads': [
+            (88, 420, -90, 'HYDRANGEA ROAD (10.00m R.O.W.)', 12),
+            (500, 88, 0, 'CHRYSANTHEMUM LANE (8.00m R.O.W.)', 12),
+            (258, 862, 34, 'ORCHID ROAD (8.00m R.O.W.)', 12),
+            (746, 1185, 0, 'CALLA LILY RD', 11),
+        ],
+    },
+    'plaza-of-dignity-1': {
+        'landmarks': [],
+        'roads': [
+            (500, 88, 0, 'GARDENIA DRIVE (8.00m R.O.W.)', 11),
+            (500, 294, 0, 'TULIP DRIVE (8.00m R.O.W.)', 12),
+        ],
+    },
+    'plaza-of-hope-1': {
+        'landmarks': [],
+        'roads': [
+            (240, 88, 0, 'HYDRANGEA ROAD', 11),
+            (500, 286, 0, 'CHRYSANTHEMUM LANE (8.00m R.O.W.)', 12),
+        ],
+    },
+    'emerald-lawns-1': {
+        'landmarks': [],
+        'roads': [
+            (280, 128, -42, 'ORCHID ROAD (8.00m R.O.W.)', 12),
+            (420, 1480, 0, 'CALLA LILY ROAD', 12),
+        ],
+    },
+    'emerald-lawns-4': {
+        'landmarks': [],
+        'roads': [
+            (42, 520, -90, 'CALLA LILY ROAD (8.00m R.O.W.)', 12),
+            (700, 1032, 0, 'TULIP DRIVE (8.00m R.O.W.)', 11),
+        ],
+    },
+}
+
+
 LETTERS = 'ABCDEFGHIJKLMNOPQRST'
 
 
@@ -74,21 +255,44 @@ def ground_quads(block, rows, cols):
     return quads
 
 
-def backdrop_svg(data, title, total, cfg):
+def backdrop_svg(sid, data, title, total, cfg):
     w, h = data['width'], data['height']
     grass = ''.join(f'<path d="{svg_path(p)}"/>' for p in data['grass'])
-    roads = ''.join(f'<path d="{svg_path(p)}"/>' for p in data['roads'])
-    paths = ''.join(f'<path d="{svg_path(p)}"/>' for p in data['pathwalks'])
     ground = ''.join(
         '<path d="M' + ' L'.join(f'{f(x)} {f(y)}' for x, y in q) + ' Z"/>'
         for b in data['blocks'] for q in ground_quads(b, cfg['gridRows'], cfg['gridCols']))
+    roads = ''.join(f'<path d="{svg_path(p)}"/>' for p in clean_roads(data['roads']))
+    paths = ''.join(f'<path d="{svg_path(p)}"/>' for p in clean_pathwalks(data['pathwalks']))
+    ann = SECTION_ANNOTATIONS.get(sid, {})
+    landmarks_svg = ''.join(
+        f'<g><rect x="{x}" y="{y}" width="{bw}" height="{bh}" rx="4" fill="#FFFFFF" stroke="#8A9991" stroke-width="1.3"/>'
+        f'<text x="{x + bw / 2}" y="{y + bh / 2 + 3.5}" font-family="Inter, system-ui, sans-serif" font-size="9" '
+        f'font-weight="600" letter-spacing="0.6" fill="#2C3531" text-anchor="middle">{label}</text></g>'
+        for x, y, bw, bh, label in ann.get('landmarks', [])
+    )
+    road_labels_svg = ''.join(
+        (
+            f'<text transform="translate({rx}, {ry}) rotate({rot})" font-family="Inter, system-ui, sans-serif" '
+            if rot != 0
+            else f'<text x="{rx}" y="{ry}" font-family="Inter, system-ui, sans-serif" '
+        )
+        + f'font-size="{fs}" font-weight="600" letter-spacing="1.4" fill="#3D4843" stroke="#FFFFFF" '
+        + f'stroke-width="3.5" stroke-linejoin="round" paint-order="stroke" text-anchor="middle">{txt}</text>'
+        for rx, ry, rot, txt, fs in ann.get('roads', [])
+    )
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {f(h)}" width="{w}" height="{f(h)}">'
-        f'<rect width="{w}" height="{f(h)}" fill="#F6F9F7"/>'
-        f'<g fill="#E2ECE5" stroke="#CFDDD4" stroke-width="0.8">{grass}</g>'
-        f'<g fill="#DCE3DF" stroke="#B9C6BF" stroke-width="1.2" stroke-linejoin="round">{roads}</g>'
-        f'<g fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1" stroke-linejoin="round">{paths}</g>'
-        f'<g fill="#E9F1EC" stroke="#C5D4CC" stroke-width="1">{ground}</g>'
+        # 1. Clean canvas background
+        f'<rect width="{w}" height="{f(h)}" fill="#F7F9F8"/>'
+        # 2. Soft lawn & ground polygons beneath roads so lot grids never clip roads
+        f'<g fill="#E8EFEA" stroke="#CFDDD4" stroke-width="0.9">{grass}{ground}</g>'
+        # 3. Roads (crisp curb strokes, evenodd fill to preserve genuine interior islands)
+        f'<g fill="#D5DDD9" fill-rule="evenodd" stroke="#9AA8A1" stroke-width="1.4" stroke-linejoin="round">{roads}</g>'
+        # 4. Pathwalks
+        f'<g fill="#FFFFFF" fill-rule="evenodd" stroke="#B8C4BE" stroke-width="1.1" stroke-linejoin="round">{paths}</g>'
+        # 5. Landmarks & Road labels with white text halo
+        f'{landmarks_svg}'
+        f'{road_labels_svg}'
         f'<text x="24" y="40" font-family="Newsreader, Georgia, serif" font-size="24" font-weight="500" fill="#2E5E4E">{title}</text>'
         f'<text x="{w - 24}" y="40" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="600" '
         f'letter-spacing="1.6" fill="#525B60" text-anchor="end">{total:,} LOTS · SECTIONAL SHEET, MARCH 2026</text>'
@@ -134,7 +338,7 @@ def main():
             '',
         ]
         (ROOT / f'src/data/sections/{fname}.ts').write_text('\n'.join(lines))
-        svg = backdrop_svg(data, title, total, cfg)
+        svg = backdrop_svg(sid, data, title, total, cfg)
         assert '`' not in svg and '${' not in svg
         blueprint_entries.append((sid, h, svg))
 

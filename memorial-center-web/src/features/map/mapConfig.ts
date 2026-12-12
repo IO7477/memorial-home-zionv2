@@ -200,42 +200,83 @@ interface StatusStyleSpec {
   weight: number
 }
 
-const STAFF_POLYGON_STYLES: Record<LotStatus, StatusStyleSpec> = {
-  Available: {
-    color: '#2E7D5B',
-    fillColor: '#2E7D5B',
-    weight: 1.8,
-  },
+export function getAvailableLotStyle(lot: Lot): StatusStyleSpec {
+  if (lot.type === 'Family Estate') {
+    return {
+      fillColor: '#4D6B3C',
+      color: '#324726',
+      weight: 1.6,
+    }
+  }
+  if (lot.type === 'Garden Lot') {
+    return {
+      fillColor: '#5C7C73',
+      color: '#3E5750',
+      weight: 1.6,
+    }
+  }
+  if (lot.type === 'Columbarium Niche') {
+    return {
+      fillColor: '#A67C52',
+      color: '#785736',
+      weight: 1.6,
+    }
+  }
+
+  switch (lot.tier) {
+    case 'Special Premium':
+      return {
+        fillColor: '#C5A059',
+        color: '#8F7032',
+        weight: 1.6,
+      }
+    case 'Premium':
+      return {
+        fillColor: '#2B6E75',
+        color: '#1D4F54',
+        weight: 1.6,
+      }
+    case 'Regular':
+    default:
+      return {
+        fillColor: '#3A7D5C',
+        color: '#265940',
+        weight: 1.5,
+      }
+  }
+}
+
+const NON_AVAILABLE_STAFF_STYLES: Record<Exclude<LotStatus, 'Available'>, StatusStyleSpec> = {
   Reserved: {
-    color: '#C9821E',
-    fillColor: '#C9821E',
+    fillColor: '#D9822B',
+    color: '#B46218',
     dashArray: '6, 5',
-    weight: 2,
+    weight: 1.9,
   },
   Sold: {
-    color: '#3B6B9B',
     fillColor: '#3B6B9B',
-    weight: 2.2,
-  },
-  Occupied: {
-    color: '#64748B',
-    fillColor: '#64748B',
-    dashArray: '8, 3, 2, 3',
+    color: '#2B5178',
     weight: 1.8,
   },
+  Occupied: {
+    fillColor: '#94A3B8',
+    color: '#64748B',
+    dashArray: '8, 3, 2, 3',
+    weight: 1.6,
+  },
   Maintenance: {
-    color: '#B9382C',
     fillColor: '#B9382C',
-    dashArray: '2, 5',
-    weight: 2.2,
+    color: '#8F261D',
+    dashArray: '2, 4',
+    weight: 2,
   },
 }
 
 const CUSTOMER_UNAVAILABLE_STYLE: StatusStyleSpec = {
+  fillColor: '#94A3B8',
   color: '#64748B',
-  fillColor: '#64748B',
   dashArray: '4, 4',
-  weight: 1.5,
+  weight: 1.4,
 }
 
 export function getLotPolygonStyle(
@@ -243,10 +284,13 @@ export function getLotPolygonStyle(
   mode: MapMode,
   state: { isDimmed: boolean; isSelected: boolean; isHighlighted: boolean },
 ): L.PathOptions {
-  const base =
-    mode === 'customer' && lot.status !== 'Available' && lot.status !== 'Reserved'
-      ? CUSTOMER_UNAVAILABLE_STYLE
-      : STAFF_POLYGON_STYLES[lot.status]
+  const isAvailable = lot.status === 'Available'
+  const base: StatusStyleSpec =
+    lot.status === 'Available'
+      ? getAvailableLotStyle(lot)
+      : mode === 'customer' && lot.status !== 'Reserved'
+        ? CUSTOMER_UNAVAILABLE_STYLE
+        : NON_AVAILABLE_STAFF_STYLES[lot.status]
 
   if (state.isDimmed && !state.isSelected && !state.isHighlighted) {
     return {
@@ -255,7 +299,7 @@ export function getLotPolygonStyle(
       dashArray: base.dashArray,
       weight: 1,
       opacity: 0.22,
-      fillOpacity: 0.08,
+      fillOpacity: isAvailable ? 0.1 : 0.08,
     }
   }
 
@@ -266,7 +310,7 @@ export function getLotPolygonStyle(
       dashArray: undefined,
       weight: 3.5,
       opacity: 1,
-      fillOpacity: 0.56,
+      fillOpacity: 0.65,
     }
   }
 
@@ -276,26 +320,32 @@ export function getLotPolygonStyle(
     dashArray: base.dashArray,
     weight: base.weight,
     opacity: 0.92,
-    fillOpacity: lot.status === 'Available' ? 0.34 : 0.28,
+    fillOpacity: isAvailable ? 0.42 : 0.36,
   }
 }
 
 export interface LegendItemConfig {
   label: string
-  color: string
+  fillColor: string
+  strokeColor: string
   dashArray?: string
 }
 
-export const CUSTOMER_LEGEND_ITEMS: LegendItemConfig[] = [
-  { label: 'Available', color: '#2E7D5B' },
-  { label: 'Reserved', color: '#C9821E', dashArray: '5,4' },
-  { label: 'Unavailable', color: '#64748B', dashArray: '4,4' },
+export const AVAILABLE_TIER_LEGEND_ITEMS: LegendItemConfig[] = [
+  { label: 'Regular Lawn Lot', fillColor: '#3A7D5C', strokeColor: '#265940' },
+  { label: 'Premium Lawn Lot', fillColor: '#2B6E75', strokeColor: '#1D4F54' },
+  { label: 'Special Premium', fillColor: '#C5A059', strokeColor: '#8F7032' },
+  { label: 'Family Estate', fillColor: '#4D6B3C', strokeColor: '#324726' },
 ]
 
-export const STAFF_LEGEND_ITEMS: LegendItemConfig[] = [
-  { label: 'Available', color: '#2E7D5B' },
-  { label: 'Reserved', color: '#C9821E', dashArray: '5,4' },
-  { label: 'Sold', color: '#3B6B9B' },
-  { label: 'Occupied', color: '#64748B', dashArray: '7,2,2,2' },
-  { label: 'Maintenance', color: '#B9382C', dashArray: '2,4' },
+export const CUSTOMER_STATUS_LEGEND_ITEMS: LegendItemConfig[] = [
+  { label: 'Reserved', fillColor: '#D9822B', strokeColor: '#B46218', dashArray: '5,4' },
+  { label: 'Unavailable', fillColor: '#94A3B8', strokeColor: '#64748B', dashArray: '4,4' },
+]
+
+export const STAFF_STATUS_LEGEND_ITEMS: LegendItemConfig[] = [
+  { label: 'Reserved', fillColor: '#D9822B', strokeColor: '#B46218', dashArray: '5,4' },
+  { label: 'Sold', fillColor: '#3B6B9B', strokeColor: '#2B5178' },
+  { label: 'Occupied', fillColor: '#94A3B8', strokeColor: '#64748B', dashArray: '7,2,2,2' },
+  { label: 'Maintenance', fillColor: '#B9382C', strokeColor: '#8F261D', dashArray: '2,4' },
 ]

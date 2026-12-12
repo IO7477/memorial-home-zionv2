@@ -15,11 +15,25 @@
 
   /* Semantic Map & Lot Statuses */
   --color-status-available: #2E7D5B;
-  --color-status-reserved: #C9821E;
+  --color-status-reserved: #D9822B;
   --color-status-sold: #3B6B9B;
-  --color-status-occupied: #64748B;
+  --color-status-occupied: #94A3B8;
   --color-status-maintenance: #B9382C;
   --color-status-highlight: #C5A059; /* Gold pulse ring on active lot */
+
+  /* Available Lot Type & Tier Palette */
+  --color-lot-regular-fill: #3A7D5C;
+  --color-lot-regular-stroke: #265940;
+  --color-lot-premium-fill: #2B6E75;
+  --color-lot-premium-stroke: #1D4F54;
+  --color-lot-special-fill: #C5A059;
+  --color-lot-special-stroke: #8F7032;
+  --color-lot-estate-fill: #4D6B3C;
+  --color-lot-estate-stroke: #324726;
+  --color-lot-garden-fill: #5C7C73;
+  --color-lot-garden-stroke: #3E5750;
+  --color-lot-columbarium-fill: #A67C52;
+  --color-lot-columbarium-stroke: #785736;
 
   /* Typography */
   --font-display: 'Newsreader', Georgia, serif;
