@@ -68,8 +68,8 @@ export function boundsOf(points: LngLat[]): LngLatBox {
   ]
 }
 
-/** Default overview framing (the park footprint on the PDF sheet). */
-export const OVERVIEW_BOX: LngLatBox = [simpleToLngLat([110, 15]), simpleToLngLat([690, 985])]
+/** Default overview framing (the park footprint on the sheet), as in the Leaflet map. */
+export const OVERVIEW_BOX: LngLatBox = [simpleToLngLat([95, 0]), simpleToLngLat([705, 1000])]
 /** Panning limit: a margin around the 1000x800 plan. */
 export const MAX_BOX: LngLatBox = [simpleToLngLat([-120, -150]), simpleToLngLat([920, 1150])]
 

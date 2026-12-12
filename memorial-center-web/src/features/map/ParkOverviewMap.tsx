@@ -10,7 +10,7 @@ import { sectionService } from '../../services/sectionService'
 import type { Lot, ParkSection } from '../../types/schemas'
 import { prefersReducedMotion } from '../../utils/motion'
 import type { MapMode } from './mapConfig'
-import { createSitePlanPanes, SITE_PLAN_PANES } from './parkNetworkLayer'
+import { createParkNetworkLayer, createSitePlanPanes, SITE_PLAN_PANES } from './parkNetworkLayer'
 
 interface ParkOverviewMapProps {
   mode: MapMode
@@ -23,8 +23,8 @@ const EMPTY_LOTS: Lot[] = []
 
 /** Park footprint on the 1000x800 site-plan sheet; the default view frames this, not the whole sheet. */
 const OVERVIEW_FIT_BOUNDS: L.LatLngBoundsExpression = [
-  [110, 15],
-  [690, 985],
+  [95, 0],
+  [705, 1000],
 ]
 
 const SHORT_SECTION_LABELS: Record<string, string> = {
@@ -56,10 +56,10 @@ const COMPACT_BADGE_SECTION_IDS = new Set([
 ])
 
 const LANDMARK_MARKERS: Array<{ id: string; label: string; coords: [number, number] }> = [
-  { id: 'lm-admin', label: 'Admin Office', coords: svgToLeaflet(161.3, 330.1) },
-  { id: 'lm-gate', label: 'Main Gate', coords: svgToLeaflet(186.7, 366.0) },
-  { id: 'lm-chapel', label: 'Chapel', coords: svgToLeaflet(201.8, 434.9) },
-  { id: 'lm-reserve', label: 'Reserve Area', coords: svgToLeaflet(843.6, 443.8) },
+  { id: 'lm-admin', label: 'Admin Office', coords: svgToLeaflet(104, 318) },
+  { id: 'lm-gate', label: 'Main Gate', coords: svgToLeaflet(112, 372) },
+  { id: 'lm-chapel', label: 'Chapel', coords: svgToLeaflet(224, 470) },
+  { id: 'lm-reserve', label: 'Reserve Area', coords: svgToLeaflet(860.5, 446.1) },
 ]
 
 export function ParkOverviewMap({ mode, onSelectSection }: ParkOverviewMapProps) {
@@ -143,9 +143,10 @@ export function ParkOverviewMap({ mode, onSelectSection }: ParkOverviewMapProps)
       maxBoundsViscosity: 0.85,
     })
 
-    // Site plan: PDF-extracted base artwork and road names, stacked under the interactive sections
+    // Site plan: base artwork -> snapped vector road network -> road names, all under the sections
     createSitePlanPanes(map)
     L.imageOverlay(SITE_PLAN_BASE_URI, OVERVIEW_BOUNDS, { pane: SITE_PLAN_PANES.base }).addTo(map)
+    createParkNetworkLayer().addTo(map)
     L.imageOverlay(SITE_PLAN_LABELS_URI, OVERVIEW_BOUNDS, { pane: SITE_PLAN_PANES.labels }).addTo(map)
 
     const landmarksLayer = L.layerGroup().addTo(map)

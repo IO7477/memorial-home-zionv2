@@ -123,8 +123,8 @@ export function createParkStyle(): StyleSpecification {
       pulse: { type: 'geojson', data: EMPTY_COLLECTION },
     },
     layers: [
-      { id: 'background', type: 'background', paint: { 'background-color': '#FAFAFA' } },
-      { id: 'paper', type: 'fill', source: 'site', filter: ['==', ['get', 'kind'], 'paper'], paint: { 'fill-color': '#FAFAFA' } },
+      { id: 'background', type: 'background', paint: { 'background-color': '#EEF3F0' } },
+      { id: 'paper', type: 'fill', source: 'site', filter: ['==', ['get', 'kind'], 'paper'], paint: { 'fill-color': '#F5F8F6' } },
       {
         id: 'grid-minor',
         type: 'line',
@@ -141,25 +141,25 @@ export function createParkStyle(): StyleSpecification {
         filter: ['==', ['get', 'kind'], 'tree'],
         paint: { 'fill-color': '#DDE8E1', 'fill-outline-color': '#C3D4C9', 'fill-opacity': 0.9 },
       },
-      { id: 'ground', type: 'fill', source: 'site', filter: ['==', ['get', 'kind'], 'ground'], paint: { 'fill-color': '#E8EFEA' } },
+      { id: 'ground', type: 'fill', source: 'site', filter: ['==', ['get', 'kind'], 'ground'], paint: { 'fill-color': '#EAF1EC' } },
       {
         id: 'ground-edge',
         type: 'line',
         source: 'site',
         filter: ['==', ['get', 'kind'], 'ground'],
-        paint: { 'line-color': '#9AA8A1', 'line-width': 1.1 },
+        paint: { 'line-color': '#8FA398', 'line-width': 1.1 },
       },
-      { id: 'lawns', type: 'fill', source: 'site', filter: ['==', ['get', 'kind'], 'lawn'], paint: { 'fill-color': '#E8EFEA' } },
+      { id: 'lawns', type: 'fill', source: 'site', filter: ['==', ['get', 'kind'], 'lawn'], paint: { 'fill-color': '#E1EBE4' } },
       { id: 'lawns-dots', type: 'fill', source: 'site', filter: ['==', ['get', 'kind'], 'lawn'], paint: { 'fill-pattern': 'lawn-dots' } },
       {
         id: 'lawns-edge',
         type: 'line',
         source: 'site',
         filter: ['==', ['get', 'kind'], 'lawn'],
-        paint: { 'line-color': '#BFD0C6', 'line-width': 0.8 },
+        paint: { 'line-color': '#BCCDC3', 'line-width': 0.7 },
       },
       { id: 'utility', type: 'fill', source: 'site', filter: ['==', ['get', 'kind'], 'utility'], paint: { 'fill-pattern': 'hatch-fine' } },
-      { id: 'reserve', type: 'fill', source: 'site', filter: ['==', ['get', 'kind'], 'reserve'], paint: { 'fill-color': '#E3EDE6' } },
+      { id: 'reserve', type: 'fill', source: 'site', filter: ['==', ['get', 'kind'], 'reserve'], paint: { 'fill-color': '#E6ECE8' } },
       {
         id: 'reserve-hatch',
         type: 'fill',
@@ -259,13 +259,13 @@ export function createParkStyle(): StyleSpecification {
           'fill-color': [
             'case',
             ['get', 'highway'],
-            ['case', state('hover'), '#BCC7C1', '#CBD5D0'],
-            ['case', state('hover'), '#C6D1CB', '#D5DDD9'],
+            ['case', state('hover'), '#4F5B67', '#5D6A77'],
+            ['case', state('hover'), '#7A868E', '#8C979E'],
           ],
           'fill-antialias': true,
         },
       },
-      { id: 'street-outline', type: 'line', source: 'street-outline', paint: { 'line-color': '#9AA8A1', 'line-width': 1.1 } },
+      { id: 'street-outline', type: 'line', source: 'street-outline', paint: { 'line-color': '#5F6B73', 'line-width': 0.9 } },
       { id: 'pathwalks', type: 'fill', source: 'pathwalks', paint: { 'fill-color': '#FBFCFB' } },
       { id: 'pathwalks-edge', type: 'line', source: 'pathwalks', paint: { 'line-color': '#AFBDB5', 'line-width': 0.6 } },
       {
@@ -329,11 +329,7 @@ export function createParkStyle(): StyleSpecification {
           'text-ignore-placement': true,
           'text-max-angle': 60,
         },
-        paint: {
-          'text-color': '#3D4843',
-          'text-halo-color': '#F4F7F5',
-          'text-halo-width': 1.4,
-        },
+        paint: { 'text-color': ['case', ['get', 'highway'], '#F1F5F9', '#FFFFFF'] },
       },
       // Level 2: one footprint per block.
       {

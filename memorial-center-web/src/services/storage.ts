@@ -18,7 +18,7 @@ import type {
 } from '../types/schemas'
 
 export const STORAGE_KEYS = {
-  sections: 'mhz_v14_sections',
+  sections: 'mhz_v13_sections',
   lots: 'mhz_v10_lots',
   deceased: 'mhz_v9_deceased',
   inquiries: 'mhz_v9_inquiries',
