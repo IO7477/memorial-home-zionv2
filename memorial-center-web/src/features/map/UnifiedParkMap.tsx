@@ -86,10 +86,10 @@ const COMPACT_BADGE_SECTION_IDS = new Set([
 ])
 
 const LANDMARK_MARKERS: Array<{ id: string; label: string; coords: CoordinatePair }> = [
-  { id: 'lm-admin', label: 'Admin Office', coords: svgToLeaflet(104, 318) },
-  { id: 'lm-gate', label: 'Main Gate', coords: svgToLeaflet(112, 372) },
-  { id: 'lm-chapel', label: 'Chapel', coords: svgToLeaflet(224, 470) },
-  { id: 'lm-reserve', label: 'Reserve Area', coords: svgToLeaflet(860.5, 446.1) },
+  { id: 'lm-admin', label: 'Admin Office', coords: svgToLeaflet(161.3, 330.1) },
+  { id: 'lm-gate', label: 'Main Gate', coords: svgToLeaflet(186.7, 366.0) },
+  { id: 'lm-chapel', label: 'Chapel', coords: svgToLeaflet(201.8, 434.9) },
+  { id: 'lm-reserve', label: 'Reserve Area', coords: svgToLeaflet(843.6, 443.8) },
 ]
 
 const MAX_ZOOM = 17.5
