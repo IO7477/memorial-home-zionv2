@@ -1,6 +1,5 @@
 import L from 'leaflet'
 import {
-  PARK_HIGHWAY_DASHES,
   PARK_PATHWALK_SURFACE,
   PARK_ROADS,
   PARK_STREET_OUTLINE,
@@ -107,17 +106,6 @@ export function createParkNetworkLayer(): L.LayerGroup {
         dashArray: '7 2.5 1.2 2.5',
       }).addTo(group)
     }
-  }
-
-  for (const segment of PARK_HIGHWAY_DASHES) {
-    L.polyline(toLatLngLine(segment), {
-      renderer,
-      pane,
-      interactive: false,
-      color: '#E2E8F0',
-      weight: 1,
-      dashArray: '9 7',
-    }).addTo(group)
   }
 
   return group

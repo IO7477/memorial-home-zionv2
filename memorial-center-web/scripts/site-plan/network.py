@@ -36,7 +36,8 @@ ROAD_INFO = [
     ('perimeter-south', 'South perimeter road', None, 'road'),
     ('ml6-south', 'Access lane', None, 'road'),
 ]
-RAW_ROADS = [(rid, name, row, G.board_width(BT.ROADS[rid][0]), kind, G.Bs(BT.ROADS[rid][1]))
+RAW_ROADS = [(rid, name, row, G.board_width(BT.ROADS[rid][0]), kind,
+              G.HIGHWAY_AXIS if rid == 'macarthur' else G.Bs(BT.ROADS[rid][1]))
              for rid, name, row, kind in ROAD_INFO]
 ROUNDABOUT = ('orchids', 'Orchids Road', 8)
 # Ends that stop at the property line, not at another road (Chrysanthemum Lane tees into Hydrangea).
@@ -146,8 +147,13 @@ def build_network():
         bufs[r['id']] = bufs[r['id']].difference(far)
     bufs[ROUNDABOUT[0]] = (Point(G.CIRCLE_C).buffer(G.CIRCLE_R + G.CIRCLE_W / 2, resolution=96)
                            .difference(Point(G.CIRCLE_C).buffer(G.CIRCLE_R - G.CIRCLE_W / 2, resolution=96)))
+    # MacArthur Highway is its traced outline (both edges as on the board, carried on past the board's
+    # ends), not a buffer of its axis; Carnation Avenue takes in its flared mouth between the pads.
+    bufs['macarthur'] = G.HIGHWAY
+    bufs['carnation'] = bufs['carnation'].union(G.CARNATION_WEST)
     highway = bufs['macarthur']
-    streets = unary_union([g for k, g in bufs.items() if k != 'macarthur']).difference(highway)
+    streets = (unary_union([g for k, g in bufs.items() if k != 'macarthur'])
+               .difference(highway).difference(unary_union([G.ADMIN_PAD, G.CHAPEL_PAD])))
 
     order = ['macarthur', 'orchids', 'carnation', 'perimeter-west', 'perimeter-south', 'perimeter-east', 'east-link',
              'chrysanthemum', 'chrys-link', 'tulip', 'tulip-west', 'calla', 'rose', 'gardenia', 'hydrangea', 'ml6-south']

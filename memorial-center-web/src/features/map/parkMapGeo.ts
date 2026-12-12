@@ -8,7 +8,6 @@
  */
 import type { Feature, FeatureCollection, LineString, MultiPolygon, Point, Polygon } from 'geojson'
 import {
-  PARK_HIGHWAY_DASHES,
   PARK_PATHWALK_SURFACE,
   PARK_ROADS,
   PARK_STREET_OUTLINE,
@@ -16,8 +15,10 @@ import {
   type SitePolygon,
 } from '../../data/parkNetwork'
 import {
+  SITE_BUILDING_OUTLINES,
   SITE_BUILDINGS,
   SITE_CONTEXT_LAWNS,
+  SITE_GATE,
   SITE_GROUND,
   SITE_PADS,
   SITE_PROPERTY_LINE,
@@ -182,11 +183,17 @@ export function buildCenterlines(): FeatureCollection<LineString> {
   }
 }
 
-export function buildHighwayDashes(): FeatureCollection<LineString> {
+/** Building outlines as drawn on the park board (open strokes where the board leaves doorways). */
+export function buildBuildingOutlines(): FeatureCollection<LineString> {
   return {
     type: 'FeatureCollection',
-    features: PARK_HIGHWAY_DASHES.map((line) => feature({ type: 'LineString', coordinates: line.map(svgToLngLat) }, {})),
+    features: SITE_BUILDING_OUTLINES.map((line) => feature({ type: 'LineString', coordinates: line.map(svgToLngLat) }, {})),
   }
+}
+
+/** The gate marker at the mouth of Carnation Avenue; drawn above the road surfaces. */
+export function buildGate(): FeatureCollection<MultiPolygon> {
+  return { type: 'FeatureCollection', features: [feature(multi(SITE_GATE), {})] }
 }
 
 export function buildRoadLabels(): FeatureCollection<LineString> {

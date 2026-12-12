@@ -52,8 +52,9 @@ PATHS = {
 # The Emerald pathwalk stops short of the Plaza of Dignity path on the board; the sectional
 # sheets treat Emerald Lawn 1 as its own lawn, so the path is carried on to meet it.
 EXTEND = {'pw-emerald': (1600, 1160)}
-# Carnation Avenue runs on under the gate marker to the highway.
-EXTEND_START = {'carnation': (330, 640)}
+# Carnation Avenue runs on through its flared mouth (traced in trace_frontage.py) to the highway;
+# the start sits mid-way between the admin and chapel pads.
+EXTEND_START = {'carnation': (330, 700)}
 # Where several roads meet end to end, their ends are set to one shared point (board px).
 JUNCTIONS = [(1405, 1255), (2100, 705), (2167, 633)]
 # Hydrangea Road runs straight on to the property line (Chrysanthemum Lane tees into it).

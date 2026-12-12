@@ -6,8 +6,10 @@ property line below were read off the same board. Board points are converted wit
 generator's working space ("photo px", kept from the first trace so the 1000x800 SVG frame and every
 tolerance stay the same): a uniform scale about the roundabout centre, no rotation.
 """
-from shapely.geometry import Polygon
+from shapely.geometry import Polygon, box
+from shapely.ops import unary_union
 import board_trace as BT
+import frontage_trace as FT
 
 # board px -> working px: the roundabout keeps its place (850, 814) and its 148-unit radius.
 _S = 148.0 / BT.CIRCLE_RADIUS
@@ -34,22 +36,68 @@ SPOKES = {k: B(*p) for k, p in BT.SPOKE_TARGETS.items()}   # directions of the f
 SPOKE_W = 6
 
 # ---------------------------------------------------------------- parcels (board px)
-PROPERTY_LINE = Bs([(311, 557), (1700, 0)])
+PROPERTY_LINE_BOARD = [(311, 557), (1700, 0)]
+PROPERTY_LINE = Bs(PROPERTY_LINE_BOARD)
 
-# Park footprint as drawn on the board (the highway is cut out by the generator).
+# Park footprint as drawn on the board (the highway is cut out by the generator). Along the frontage the
+# park runs exactly along the traced highway edge, from the property line to the chapel pad's
+# south-west edge, so no sliver is left between the two.
+def _frontage():
+    from shapely.geometry import LineString
+    from shapely.ops import substring
+    east = LineString(FT.HIGHWAY_EAST)
+    def hit(a, b):
+        (ax, ay), (bx, by) = a, b
+        far = LineString([(ax - (bx - ax) * 2, ay - (by - ay) * 2), (bx + (bx - ax) * 2, by + (by - ay) * 2)])
+        return east.project(east.intersection(far))
+    s0, s1 = hit(*PROPERTY_LINE_BOARD), hit(*FT.CHAPEL_BEVEL_GROUND)
+    return [(round(x, 1), round(y, 1)) for x, y in substring(east, s0, s1).coords]
+
+
 GROUND = Polygon(Bs([
     (2667, 1046), (2629, 1040), (2582, 1010), (2582, 995), (2477, 846), (2458, 795), (2348, 683), (2295, 586),
-    (2191, 632), (2183, 627), (1860, 236), (1700, 0), (311, 557), (80, 195), (25, 201), (1, 243), (210, 605),
-    (301, 795), (338, 894), (361, 984), (373, 1064), (390, 1490), (518, 1490), (500, 1245), (473, 1025),
-    (588, 1233), (885, 1116), (1085, 1293), (1195, 1499), (1195, 1570), (1204, 1582), (1240, 1552),
+    (2191, 632), (2183, 627), (1860, 236), (1700, 0), *_frontage(),
+    FT.CHAPEL_BEVEL_GROUND[1], (885, 1116),
+ (1085, 1293), (1195, 1499), (1195, 1570), (1204, 1582), (1240, 1552),
     (1985, 1258), (1993, 1259), (2008, 1315),
 ]))
 
-# Pads run out under the highway so no sliver of lawn is left between them and the road.
-ADMIN_PAD = Polygon(Bs([(250, 560), (452, 488), (482, 632), (300, 700)]))
-CHAPEL_PAD = Polygon(Bs([(340, 655), (497, 655), (583, 830), (569, 896), (676, 1155), (570, 1198), (440, 1080), (380, 900)]))
-ADMIN_BUILDING = Polygon(Bs([(345, 575), (398, 555), (412, 600), (360, 620)]))
-CHAPEL_BUILDING = Polygon(Bs([(440, 760), (492, 744), (510, 790), (458, 806)]))
+# ---------------------------------------------------------------- highway frontage (frontage_trace.py)
+# MacArthur Highway exactly as drawn on the board, carried on straight past the board's cut ends to the
+# map's panning limit, at the width the board shows at each end.
+def _working_box():
+    # MAX_BOX in parkMapGeo.ts is SVG (-150, -120)..(1150, 920); build_site_plan.T maps working -> SVG.
+    inv = lambda sx, sy: ((sx - 20) / 0.5, (sy - 110) / 0.5 + 250)
+    (x0, y0), (x1, y1) = inv(-150, -120), inv(1150, 920)
+    return box(x0, y0, x1, y1)
+
+
+def _extension(a, b, d, far=4000):
+    ax, ay = B(*a); bx, by = B(*b)
+    return Polygon([(ax, ay), (bx, by), (bx + d[0] * far, by + d[1] * far), (ax + d[0] * far, ay + d[1] * far)])
+
+
+HIGHWAY_BOARD = Polygon(Bs(FT.HIGHWAY))
+_cap, _ne, _nw, _up = FT.HIGHWAY_END_NORTH
+_sw, _se, _down = FT.HIGHWAY_END_SOUTH
+HIGHWAY = unary_union([HIGHWAY_BOARD, _extension(_ne, _nw, _up), _extension(_sw, _se, _down)]).intersection(_working_box())
+HIGHWAY_AXIS = [((w[0] + e[0]) / 2, (w[1] + e[1]) / 2) for w, e in zip(
+    Bs([(x, y) for x, y in FT.HIGHWAY_WEST]), Bs([(x, y) for x, y in FT.HIGHWAY_EAST]))]
+
+def _east_of_highway(pts):
+    pieces = Polygon(Bs(pts)).difference(HIGHWAY_BOARD)
+    return max(getattr(pieces, 'geoms', [pieces]), key=lambda p: p.area)
+
+
+# Pads share the highway's east edge; Carnation Avenue's flared mouth runs between them.
+ADMIN_PAD = _east_of_highway(FT.ADMIN_PAD)
+CHAPEL_PAD = _east_of_highway(FT.CHAPEL_PAD)
+CARNATION_WEST = Polygon(Bs(FT.CARNATION_WEST)).buffer(0).difference(unary_union([HIGHWAY_BOARD, ADMIN_PAD, CHAPEL_PAD]))
+ADMIN_BUILDING = Polygon(Bs(FT.ADMIN_BOX))
+CHAPEL_BUILDING = Polygon(Bs(FT.CHAPEL_FOOTPRINT))
+# Outlines as drawn: the ADMIN box is closed; the chapel outline has doorway gaps.
+BUILDING_OUTLINES = [Bs(FT.ADMIN_BOX + FT.ADMIN_BOX[:1])] + [Bs(l) for l in FT.CHAPEL_OUTLINE]
+GATE = Polygon(Bs(FT.GATE))
 
 # Whole lawns: a point inside each section's lawn (board px). Roads and pathwalks bound every lawn.
 SECTION_POINTS = {
@@ -77,9 +125,9 @@ RESERVE_CELL = Bs([(2005, 1100), (2150, 640), (2295, 586), (2348, 683), (2458, 7
 
 # Landmarks shown on the overview (board px -> working px).
 LANDMARKS = {
-    'lm-admin': ('Admin Office', B(330, 585)),
-    'lm-gate': ('Main Gate', B(430, 685)),
-    'lm-chapel': ('Chapel', B(500, 865)),
+    'lm-admin': ('Admin Office', (ADMIN_BUILDING.centroid.x, ADMIN_BUILDING.centroid.y)),
+    'lm-gate': ('Main Gate', (GATE.centroid.x, GATE.centroid.y)),
+    'lm-chapel': ('Chapel', (CHAPEL_BUILDING.centroid.x, CHAPEL_BUILDING.centroid.y)),
     'lm-reserve': ('Reserve Area', B(2290, 920)),
 }
 

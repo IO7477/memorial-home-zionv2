@@ -170,6 +170,8 @@ for text, mode, pt in CONTEXT_LABELS:
         ctx_labels.append((text, x, y))
 admin_bldg = tg(G.ADMIN_BUILDING)
 chapel_bldg = tg(G.CHAPEL_BUILDING)
+bldg_lines = [[T(*q) for q in o] for o in G.BUILDING_OUTLINES]
+gate_s = tg(G.GATE)
 ux, uy = T(*G.UTILITY_POINT)
 
 BASE = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 800" width="1000" height="800">
@@ -197,7 +199,8 @@ BASE = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 800" width=
   <path d="{path_d(res_s)}" fill="#E6ECE8" stroke="#8FA398" stroke-width="0.9" stroke-dasharray="6 3"/>
   <path d="{path_d(res_s)}" fill="url(#hatch)" opacity="0.55"/>
   <g fill="#FFFFFF" stroke="#BAC6BF" stroke-width="0.9"><path d="{path_d(tg(G.ADMIN_PAD))}"/><path d="{path_d(tg(G.CHAPEL_PAD))}"/></g>
-  <g fill="#F6EFE0" stroke="#C5A059" stroke-width="0.9"><path d="{path_d(admin_bldg)}"/><path d="{path_d(chapel_bldg)}"/></g>
+  <g fill="#F6EFE0"><path d="{path_d(admin_bldg)}"/><path d="{path_d(chapel_bldg)}"/></g>
+  <g fill="none" stroke="#C5A059" stroke-width="0.9" stroke-linejoin="round">{''.join(f'<path d="{line_d(o)}"/>' for o in bldg_lines)}</g>
   <path d="{line_d([T(*p) for p in G.PROPERTY_LINE])}" fill="none" stroke="#5E7266" stroke-width="0.9" stroke-dasharray="14 3 2 3"/>
   {''.join(f'<text class="ctx" x="{f(x)}" y="{f(y + 2)}"{" font-size=\"6px\"" if len(n) > 14 else ""}>{n}</text>' for n, x, y in ctx_labels)}
   <text class="ctx" x="{f(ux)}" y="{f(uy)}" transform="rotate(-21 {f(ux)} {f(uy)})">Utility Block</text>
@@ -256,6 +259,7 @@ ANNOT = f'''<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.o
       .hwy {{ font-size: 9px; font-weight: 700; letter-spacing: 2.4px; fill: #F1F5F9; text-anchor: middle; }}
     </style>
   </defs>
+  <path d="{path_d(gate_s)}" fill="#FFFFFF" stroke="#33404A" stroke-width="0.9"/>
   <circle cx="{f(cx)}" cy="{f(cy)}" r="{f(cr - G.CIRCLE_W * S / 2)}" fill="none" stroke="#C5A059" stroke-width="0.8"/>
   <circle cx="{f(hx)}" cy="{f(hy)}" r="4.2" fill="#FFFFFF" stroke="#C5A059" stroke-width="1.2"/>
   {''.join(uses)}
@@ -357,12 +361,6 @@ for rid in order:
     centerlines: [{', '.join(ts_line(c) for c in cls) if m.get('kind') != 'highway' else ''}],
   }},''')
 lines.append(']\n')
-hw = LineString([T(*c) for c in net['axes']['macarthur'].coords])
-lab = substring(hw, 0.40, 0.90, normalized=True)
-a, b = hw.project(Point(lab.coords[0])), hw.project(Point(lab.coords[-1]))
-dash_segs = [substring(hw, 0, a), substring(hw, b, hw.length)]
-lines.append('/** Highway lane-divider dashes (gap left for the road name). */\nexport const PARK_HIGHWAY_DASHES: SitePoint[][] = [' + ', '.join(
-    '[' + ', '.join(f'[{f(x)}, {f(y)}]' for x, y in s.simplify(0.1).coords) + ']' for s in dash_segs) + ']\n')
 lines.append(f'''/** Union of all internal road surfaces — drawn once as the asphalt outline (no seams at junctions). */
 export const PARK_STREET_OUTLINE: SitePolygon[] = {ts_polys(shapely.set_precision(tg(net['streets']), 0.1))}
 ''')
@@ -433,6 +431,10 @@ geo_polys('SITE_UTILITY', svg_polys(util) if util is not None else [])
 geo_polys('SITE_RESERVE', svg_polys(res_s))
 geo_polys('SITE_PADS', svg_polys(tg(G.ADMIN_PAD)) + svg_polys(tg(G.CHAPEL_PAD)))
 geo_polys('SITE_BUILDINGS', svg_polys(admin_bldg) + svg_polys(chapel_bldg))
+geo.append('/** Building outlines as drawn on the park board (the chapel outline leaves doorway gaps). */\n'
+           'export const SITE_BUILDING_OUTLINES: SitePoint[][] = [' + ', '.join(svg_pts(o) for o in bldg_lines) + ']\n')
+geo.append('/** The gate marker at the mouth of Carnation Avenue (drawn above the roads). */')
+geo_polys('SITE_GATE', svg_polys(gate_s))
 geo.append('export const SITE_PROPERTY_LINE: SitePoint[] = ' + svg_pts([T(*q) for q in G.PROPERTY_LINE]) + '\n')
 geo.append('/** Decorative tree canopies: [x, y, radius]. */\nexport const SITE_TREES: Array<[number, number, number]> = ['
            + ', '.join(f'[{f(x)}, {f(y)}, {f(r)}]' for x, y, r in trees) + ']\n')

@@ -3,6 +3,7 @@
 Source geometry for the park overview map (`/map`, `/staff/map` Level 1), traced from the official park board `source/park-board-2026.pdf`.
 
 - `trace_board.py` — traces the board by colour: roads and pathwalks are routed along the centre of the drawn asphalt between a few rough waypoints, widths come from the distance to the road edge, and the roundabout is fitted to its ring. Writes `board_trace.py`. Needs `pdfimages` (poppler-utils).
+- `trace_frontage.py` — copies the MacArthur Highway frontage 1:1 (see `docs/adr/0001`): both highway edges, the admin and chapel pads (sharing the highway's east edge), Carnation Avenue's flared mouth, the ADMIN box, the chapel outline and the gate marker. Each edge is fitted with straight runs and the script fails if any lands more than 3 board px off the board. Writes `frontage_trace.py`. Run it after `trace_board.py`.
 - `geom.py` — parcels, pads, property line and a seed point inside each section's lawn, read off the same board; `B()` converts board pixels into the generator's working space.
 - `network.py` — road and pathwalk centerlines plus the snapping rules:
   - an end that meets another end becomes a shared, rounded corner;
@@ -15,6 +16,7 @@ Source geometry for the park overview map (`/map`, `/staff/map` Level 1), traced
 ```bash
 pip install -r scripts/site-plan/requirements.txt
 python scripts/site-plan/trace_board.py    # only after changing a waypoint in it
+python scripts/site-plan/trace_frontage.py # only after trace_board.py or a change to the frontage trace
 python scripts/site-plan/build_site_plan.py
 python scripts/site-plan/fit_sections.py
 npm test

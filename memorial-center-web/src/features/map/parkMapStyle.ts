@@ -12,7 +12,8 @@ import type {
 import {
   buildCenterlines,
   buildGrid,
-  buildHighwayDashes,
+  buildBuildingOutlines,
+  buildGate,
   buildPathwalks,
   buildPropertyLine,
   buildRoadLabels,
@@ -110,7 +111,8 @@ export function createParkStyle(): StyleSpecification {
       'street-outline': { type: 'geojson', data: buildStreetOutline() },
       pathwalks: { type: 'geojson', data: buildPathwalks() },
       centerlines: { type: 'geojson', data: buildCenterlines() },
-      'highway-dashes': { type: 'geojson', data: buildHighwayDashes() },
+      'building-outlines': { type: 'geojson', data: buildBuildingOutlines() },
+      gate: { type: 'geojson', data: buildGate() },
       // maxzoom 9: the whole plan is one tile, so each road name keeps its full line for placement.
       'road-labels': { type: 'geojson', data: buildRoadLabels(), maxzoom: 9 },
       roundabout: { type: 'geojson', data: buildRoundabout() },
@@ -241,8 +243,8 @@ export function createParkStyle(): StyleSpecification {
       {
         id: 'buildings-edge',
         type: 'line',
-        source: 'site',
-        filter: ['==', ['get', 'kind'], 'building'],
+        source: 'building-outlines',
+        layout: { 'line-join': 'round' },
         paint: { 'line-color': '#C5A059', 'line-width': 0.9 },
       },
       {
@@ -275,12 +277,8 @@ export function createParkStyle(): StyleSpecification {
         minzoom: 11.5,
         paint: { 'line-color': '#E9EEF1', 'line-width': 0.6, 'line-opacity': 0.85, 'line-dasharray': [11, 4, 2, 4] },
       },
-      {
-        id: 'highway-dashes',
-        type: 'line',
-        source: 'highway-dashes',
-        paint: { 'line-color': '#E2E8F0', 'line-width': 1, 'line-dasharray': [9, 7] },
-      },
+      { id: 'gate', type: 'fill', source: 'gate', paint: { 'fill-color': '#FFFFFF' } },
+      { id: 'gate-edge', type: 'line', source: 'gate', paint: { 'line-color': '#33404A', 'line-width': 0.9 } },
       {
         id: 'roundabout-ring',
         type: 'line',
