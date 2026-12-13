@@ -71,7 +71,13 @@ export function buildSheetBlocks(config: SheetSectionConfig, records: SheetBlock
         override.tier = tier
         override.price = config.prices[tier]
       }
-      if (lower === 't') override.hasTree = true
+      if (lower === 't') {
+        override.hasTree = true
+        if (code === lower) {
+          override.status = 'Not for Sale'
+          override.notes = 'Not for sale — occupied by a protected park tree.'
+        }
+      }
       if (code !== lower) override.status = 'Sold'
       if (Object.keys(override).length > 0) overrides[slot] = override
     }

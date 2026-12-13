@@ -19,7 +19,7 @@ import type {
 
 export const STORAGE_KEYS = {
   sections: 'mhz_v16_sections',
-  lots: 'mhz_v10_lots',
+  lots: 'mhz_v11_lots',
   deceased: 'mhz_v9_deceased',
   inquiries: 'mhz_v9_inquiries',
   payments: 'mhz_v9_payments',

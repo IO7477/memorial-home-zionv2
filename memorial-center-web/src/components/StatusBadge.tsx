@@ -4,6 +4,7 @@ import {
   CircleSlash,
   Clock,
   Flower2,
+  Trees,
   Wrench,
 } from 'lucide-react'
 import type { LotStatus } from '../types/schemas'
@@ -58,6 +59,13 @@ const STAFF_STATUS_CONFIG: Record<LotStatus, BadgeVisualConfig> = {
     border: '#E9B9B5',
     icon: Wrench,
   },
+  'Not for Sale': {
+    label: 'Not for Sale',
+    color: '#14532D',
+    bg: '#DCFCE7',
+    border: '#166534',
+    icon: Trees,
+  },
 }
 
 const CUSTOMER_UNAVAILABLE_CONFIG: BadgeVisualConfig = {
@@ -70,7 +78,7 @@ const CUSTOMER_UNAVAILABLE_CONFIG: BadgeVisualConfig = {
 
 export function StatusBadge({ status, customerMode = false, size = 'md' }: StatusBadgeProps) {
   const config =
-    customerMode && status !== 'Available' && status !== 'Reserved'
+    customerMode && status !== 'Available' && status !== 'Reserved' && status !== 'Not for Sale'
       ? CUSTOMER_UNAVAILABLE_CONFIG
       : STAFF_STATUS_CONFIG[status]
 

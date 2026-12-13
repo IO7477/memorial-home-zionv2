@@ -111,6 +111,8 @@ test('generateLotsFromBlock produces valid 4-point polygons for 2x10 Lawn and 2x
   assert.equal(lawnLots[1].hasTree, true)
   assert.equal(lawnLots[1].tier, 'Premium')
   assert.equal(lawnLots[1].price, 120000)
+  assert.equal(lawnLots[1].status, 'Not for Sale')
+  assert.ok(lawnLots[1].notes?.toLowerCase().includes('tree'))
 
   const estateLots = app.generateLotsFromBlock(
     {
@@ -274,7 +276,20 @@ test('resetDemoData restores all 17 sheet sections with their sheet lot counts a
 
   const validation = app.validateGeneratedLots(lots)
   assert.equal(validation.valid, true, validation.errors.join('; '))
-  assert.equal(lots.every((lot) => lot.status === 'Available' || lot.status === 'Sold'), true)
+  const treeLots = lots.filter((lot) => lot.hasTree)
+  assert.equal(treeLots.length, 225)
+  assert.equal(
+    treeLots.every(
+      (lot) => lot.status === 'Not for Sale' && Boolean(lot.notes?.toLowerCase().includes('tree')),
+    ),
+    true,
+  )
+  assert.equal(
+    lots
+      .filter((lot) => !lot.hasTree)
+      .every((lot) => lot.status === 'Available' || lot.status === 'Sold'),
+    true,
+  )
   assert.equal(deceased.length, 0)
   assert.equal(inquiries.length, 0)
   assert.equal(payments.length, 0)
@@ -297,11 +312,28 @@ test('block numbering follows the 2026 sheets (inventory decisions applied)', as
   }
 })
 
-test('sold lots from the sheet cannot be put on hold', async () => {
+test('sold lots and tree lots from the sheet cannot be put on hold', async () => {
   await app.resetDemoData()
   const lots = await app.lotService.getAll()
   const sold = lots.find((l) => l.status === 'Sold')
   assert.ok(sold, 'the sheets mark some lots sold')
+
+  const treeLot = lots.find((l) => l.hasTree)
+  assert.ok(treeLot, 'the sheets mark some lots with trees')
+  assert.equal(treeLot.status, 'Not for Sale')
+
+  await app.inquiryService.create({
+    lotId: treeLot.id,
+    lotCode: treeLot.code,
+    customerName: 'Tree Hold Test',
+    customerEmail: 'tree@example.com',
+    customerPhone: '+63 917 000 0009',
+    type: 'Hold Request',
+    notes: 'Should not reserve a tree plot',
+  })
+
+  const after = await app.lotService.getById(treeLot.id)
+  assert.equal(after?.status, 'Not for Sale')
 })
 
 // ---------------------------------------------------------------- Level 1 road network topology

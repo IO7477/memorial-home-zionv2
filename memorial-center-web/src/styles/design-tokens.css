@@ -19,6 +19,7 @@
   --color-status-sold: #3B6B9B;
   --color-status-occupied: #94A3B8;
   --color-status-maintenance: #B9382C;
+  --color-status-not-for-sale: #14532D;
   --color-status-highlight: #C5A059; /* Gold pulse ring on active lot */
 
   /* Available Lot Type & Tier Palette */

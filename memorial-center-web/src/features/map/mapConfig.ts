@@ -173,7 +173,13 @@ export function filterLots(lots: Lot[], filters: MapFilters, mode: MapMode): Set
     if (filters.status !== 'All') {
       if (mode === 'customer') {
         if (filters.status === 'Available' && lot.status !== 'Available') continue
-        if (filters.status === 'Unavailable' && lot.status === 'Available') continue
+        if (filters.status === 'Not for Sale' && lot.status !== 'Not for Sale') continue
+        if (
+          filters.status === 'Unavailable' &&
+          (lot.status === 'Available' || lot.status === 'Not for Sale')
+        ) {
+          continue
+        }
       } else if (lot.status !== filters.status) {
         continue
       }
@@ -270,6 +276,12 @@ const NON_AVAILABLE_STAFF_STYLES: Record<Exclude<LotStatus, 'Available'>, Status
     dashArray: '2, 4',
     weight: 2,
   },
+  'Not for Sale': {
+    fillColor: '#14532D',
+    color: '#D97706',
+    dashArray: '5, 3',
+    weight: 2.6,
+  },
 }
 
 const CUSTOMER_UNAVAILABLE_STYLE: StatusStyleSpec = {
@@ -285,12 +297,15 @@ export function getLotPolygonStyle(
   state: { isDimmed: boolean; isSelected: boolean; isHighlighted: boolean },
 ): L.PathOptions {
   const isAvailable = lot.status === 'Available'
+  const isNotForSale = lot.status === 'Not for Sale'
   const base: StatusStyleSpec =
     lot.status === 'Available'
       ? getAvailableLotStyle(lot)
-      : mode === 'customer' && lot.status !== 'Reserved'
-        ? CUSTOMER_UNAVAILABLE_STYLE
-        : NON_AVAILABLE_STAFF_STYLES[lot.status]
+      : isNotForSale
+        ? NON_AVAILABLE_STAFF_STYLES['Not for Sale']
+        : mode === 'customer' && lot.status !== 'Reserved'
+          ? CUSTOMER_UNAVAILABLE_STYLE
+          : NON_AVAILABLE_STAFF_STYLES[lot.status]
 
   if (state.isDimmed && !state.isSelected && !state.isHighlighted) {
     return {
@@ -299,7 +314,7 @@ export function getLotPolygonStyle(
       dashArray: base.dashArray,
       weight: 1,
       opacity: 0.22,
-      fillOpacity: isAvailable ? 0.1 : 0.08,
+      fillOpacity: isAvailable ? 0.1 : isNotForSale ? 0.18 : 0.08,
     }
   }
 
@@ -310,7 +325,7 @@ export function getLotPolygonStyle(
       dashArray: undefined,
       weight: 3.5,
       opacity: 1,
-      fillOpacity: 0.65,
+      fillOpacity: isNotForSale ? 0.82 : 0.65,
     }
   }
 
@@ -319,8 +334,8 @@ export function getLotPolygonStyle(
     fillColor: base.fillColor,
     dashArray: base.dashArray,
     weight: base.weight,
-    opacity: 0.92,
-    fillOpacity: isAvailable ? 0.42 : 0.36,
+    opacity: isNotForSale ? 1 : 0.92,
+    fillOpacity: isNotForSale ? 0.72 : isAvailable ? 0.42 : 0.36,
   }
 }
 
@@ -340,6 +355,7 @@ export const AVAILABLE_TIER_LEGEND_ITEMS: LegendItemConfig[] = [
 
 export const CUSTOMER_STATUS_LEGEND_ITEMS: LegendItemConfig[] = [
   { label: 'Reserved', fillColor: '#D9822B', strokeColor: '#B46218', dashArray: '5,4' },
+  { label: 'Not for Sale (Tree)', fillColor: '#14532D', strokeColor: '#D97706', dashArray: '5,3' },
   { label: 'Unavailable', fillColor: '#94A3B8', strokeColor: '#64748B', dashArray: '4,4' },
 ]
 
@@ -348,4 +364,5 @@ export const STAFF_STATUS_LEGEND_ITEMS: LegendItemConfig[] = [
   { label: 'Sold', fillColor: '#3B6B9B', strokeColor: '#2B5178' },
   { label: 'Occupied', fillColor: '#94A3B8', strokeColor: '#64748B', dashArray: '7,2,2,2' },
   { label: 'Maintenance', fillColor: '#B9382C', strokeColor: '#8F261D', dashArray: '2,4' },
+  { label: 'Not for Sale (Tree)', fillColor: '#14532D', strokeColor: '#D97706', dashArray: '5,3' },
 ]

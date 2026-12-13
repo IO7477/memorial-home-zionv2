@@ -25,6 +25,7 @@ export const LOT_STATUSES = [
   'Sold',
   'Occupied',
   'Maintenance',
+  'Not for Sale',
 ] as const
 
 export const LotStatusSchema = z.enum(LOT_STATUSES)
@@ -80,6 +81,7 @@ export const LotSlotOverrideSchema = z.object({
   hasTree: z.boolean().optional(),
   status: LotStatusSchema.optional(),
   price: z.number().nonnegative().optional(),
+  notes: z.string().optional(),
 })
 export type LotSlotOverride = z.infer<typeof LotSlotOverrideSchema>
 

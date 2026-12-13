@@ -27,7 +27,9 @@ export const inquiryService = {
     if (data.type === 'Hold Request') {
       const lots = readStorage<Lot[]>(STORAGE_KEYS.lots)
       const nextLots = lots.map((lot) =>
-        lot.id === data.lotId ? { ...lot, status: 'Reserved' as const } : lot,
+        lot.id === data.lotId && lot.status === 'Available'
+          ? { ...lot, status: 'Reserved' as const }
+          : lot,
       )
       writeStorage(STORAGE_KEYS.lots, nextLots)
     }

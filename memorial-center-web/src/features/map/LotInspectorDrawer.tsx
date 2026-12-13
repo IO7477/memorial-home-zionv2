@@ -154,15 +154,15 @@ export function LotInspectorDrawer({
 
             {lot.hasTree && (
               <span
-                className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium"
+                className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold"
                 style={{
-                  backgroundColor: '#E8F4EE',
-                  borderColor: '#B8DEC9',
-                  color: 'var(--color-status-available)',
+                  backgroundColor: '#DCFCE7',
+                  borderColor: '#166534',
+                  color: '#14532D',
                 }}
               >
                 <Trees className="h-3 w-3 shrink-0" aria-hidden="true" />
-                <span>Includes Tree</span>
+                <span>Protected Tree</span>
               </span>
             )}
           </div>
@@ -185,30 +185,52 @@ export function LotInspectorDrawer({
 
       <div className="flex-1 overflow-y-auto">
         <div className="px-5 py-4 space-y-4">
-        <div
-          data-inspector-row
-          className="rounded-xl border p-4"
-          style={{
-            backgroundColor: 'var(--color-surface-subtle)',
-            borderColor: 'var(--color-border-subtle)',
-          }}
-        >
-          <span
-            className="block text-xs font-medium"
-            style={{ color: 'var(--color-ink-secondary)' }}
-          >
-            Published Plan Price
-          </span>
-          <span
-            className="mt-1 block text-2xl font-semibold"
+        {lot.status === 'Not for Sale' ? (
+          <div
+            data-inspector-row
+            className="rounded-xl border p-4 space-y-1.5"
             style={{
-              fontFamily: 'var(--font-display)',
-              color: 'var(--color-brand-primary)',
+              backgroundColor: '#DCFCE7',
+              borderColor: '#166534',
+              color: '#14532D',
             }}
           >
-            {formatPhp(lot.price)}
-          </span>
-        </div>
+            <div className="flex items-center gap-2">
+              <Trees className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span className="text-xs font-bold uppercase tracking-wider">
+                Not for Sale — Park Tree
+              </span>
+            </div>
+            <p className="text-xs leading-relaxed font-medium">
+              {lot.notes || 'This plot is not for sale because it contains a protected park tree.'}
+            </p>
+          </div>
+        ) : (
+          <div
+            data-inspector-row
+            className="rounded-xl border p-4"
+            style={{
+              backgroundColor: 'var(--color-surface-subtle)',
+              borderColor: 'var(--color-border-subtle)',
+            }}
+          >
+            <span
+              className="block text-xs font-medium"
+              style={{ color: 'var(--color-ink-secondary)' }}
+            >
+              Published Plan Price
+            </span>
+            <span
+              className="mt-1 block text-2xl font-semibold"
+              style={{
+                fontFamily: 'var(--font-display)',
+                color: 'var(--color-brand-primary)',
+              }}
+            >
+              {formatPhp(lot.price)}
+            </span>
+          </div>
+        )}
 
         <dl className="divide-y rounded-xl border" style={{ borderColor: 'var(--color-border-subtle)' }}>
           <div data-inspector-row className="flex items-start gap-3 px-4 py-3">
@@ -270,7 +292,7 @@ export function LotInspectorDrawer({
           </div>
         </dl>
 
-        {mode === 'staff' && lot.notes && (
+        {mode === 'staff' && lot.notes && lot.status !== 'Not for Sale' && (
           <div
             data-inspector-row
             className="rounded-xl border p-3.5"

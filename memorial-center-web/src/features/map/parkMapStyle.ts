@@ -40,6 +40,7 @@ const LOT_DASHES: Array<{ key: string; dash: number[] | null }> = [
   { key: 'reserved', dash: [3.2, 2.6] },
   { key: 'occupied', dash: [5, 1.9, 1.25, 1.9] },
   { key: 'maintenance', dash: [1, 2] },
+  { key: 'not-for-sale', dash: [5, 3] },
   { key: 'unavailable', dash: [2.8, 2.8] },
 ]
 
@@ -180,11 +181,11 @@ export function createParkStyle(): StyleSpecification {
             [
               'case',
               state('selected'),
-              0.65,
+              ['case', ['get', 'notForSale'], 0.85, 0.65],
               state('hover'),
-              0.6,
+              ['case', ['get', 'notForSale'], 0.82, 0.6],
               state('dimmed'),
-              ['case', ['get', 'available'], 0.1, 0.08],
+              ['case', ['get', 'available'], 0.1, ['get', 'notForSale'], 0.18, 0.08],
               state('neighbor'),
               0.14,
               ['get', 'fillOpacity'],
@@ -192,20 +193,38 @@ export function createParkStyle(): StyleSpecification {
           ],
         },
       },
+      {
+        id: 'lots-tree-hatch',
+        type: 'fill',
+        source: 'lots',
+        filter: ['any', ['get', 'hasTree'], ['get', 'notForSale']],
+        paint: {
+          'fill-pattern': 'tree-hatch',
+          'fill-opacity': [
+            '*',
+            num('reveal', 1),
+            ['case', ['any', state('dimmed'), state('neighbor')], 0.18, 0.92],
+          ],
+        },
+      },
       ...lotOutlineLayers('lots', 'lots'),
       {
         id: 'lot-trees',
-        type: 'circle',
+        type: 'symbol',
         source: 'lot-points',
         filter: ['get', 'hasTree'],
+        layout: {
+          'icon-image': 'tree-badge',
+          'icon-size': ['interpolate', ['linear'], ['zoom'], 12, 0.48, 14, 0.78, 16, 1.05],
+          'icon-allow-overlap': true,
+          'icon-ignore-placement': true,
+        },
         paint: {
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 1.4, 15, 3.2],
-          'circle-color': '#1B4332',
-          'circle-stroke-color': '#FFFFFF',
-          'circle-stroke-width': 0.75,
-          'circle-opacity': ['case', ['any', state('dimmed'), state('neighbor')], 0.16, 0.92],
-          'circle-stroke-opacity': ['case', ['any', state('dimmed'), state('neighbor')], 0.2, 0.95],
-          'circle-translate': ['interpolate', ['linear'], ['zoom'], 13, ['literal', [3, -3]], 16, ['literal', [11, -11]]],
+          'icon-opacity': [
+            '*',
+            num('reveal', 1),
+            ['case', ['any', state('dimmed'), state('neighbor')], 0.22, 1],
+          ],
         },
       },
       {
@@ -239,7 +258,7 @@ export function createParkStyle(): StyleSpecification {
         id: 'lot-letters',
         type: 'symbol',
         source: 'lot-points',
-        filter: ['get', 'labelled'],
+        filter: ['all', ['get', 'labelled'], ['!', ['get', 'hasTree']]],
         layout: {
           'text-field': ['get', 'slot'],
           'text-font': FONT_MEDIUM,
@@ -297,6 +316,44 @@ export function addParkImages(map: MapLibreMap): void {
   }
   tile('hatch', 6, hatch('#A3B3AA', 0.7))
   tile('hatch-fine', 4, hatch('#C4D0C9', 0.5))
+  tile('tree-hatch', 8, hatch('rgba(253, 230, 138, 0.48)', 1.2))
+
+  if (!map.hasImage('tree-badge')) {
+    const s = 22
+    const canvas = document.createElement('canvas')
+    canvas.width = s * ratio
+    canvas.height = s * ratio
+    const ctx = canvas.getContext('2d')
+    if (ctx) {
+      ctx.scale(ratio, ratio)
+      // Deep forest green badge with warm amber-gold ring
+      ctx.fillStyle = '#14532D'
+      ctx.strokeStyle = '#FDE68A'
+      ctx.lineWidth = 1.8
+      ctx.beginPath()
+      ctx.arc(s / 2, s / 2, s / 2 - 1.4, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.stroke()
+
+      // Stylized white pine tree silhouette
+      ctx.fillStyle = '#FFFFFF'
+      ctx.beginPath()
+      ctx.moveTo(s / 2, 4.2)
+      ctx.lineTo(s / 2 + 4.3, 10.2)
+      ctx.lineTo(s / 2 + 1.8, 10.2)
+      ctx.lineTo(s / 2 + 5.2, 14.8)
+      ctx.lineTo(s / 2 - 5.2, 14.8)
+      ctx.lineTo(s / 2 - 1.8, 10.2)
+      ctx.lineTo(s / 2 - 4.3, 10.2)
+      ctx.closePath()
+      ctx.fill()
+      ctx.fillRect(s / 2 - 1.1, 14.8, 2.2, 2.8)
+
+      map.addImage('tree-badge', ctx.getImageData(0, 0, canvas.width, canvas.height), {
+        pixelRatio: ratio,
+      })
+    }
+  }
 
   if (!map.hasImage('label-box')) {
     const w = 24

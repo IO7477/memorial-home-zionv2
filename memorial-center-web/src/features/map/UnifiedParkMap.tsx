@@ -176,13 +176,17 @@ function lotFeatureProps(lot: Lot, mode: MapMode) {
         ? 'occupied'
         : dashText.startsWith('2')
           ? 'maintenance'
-          : 'unavailable'
+          : dashText.startsWith('5')
+            ? 'not-for-sale'
+            : 'unavailable'
   return {
     fill: style.fillColor ?? '#3A7D5C',
     stroke: style.color ?? '#265940',
     weight: style.weight ?? 1.5,
     fillOpacity: style.fillOpacity ?? 0.42,
     available: lot.status === 'Available',
+    hasTree: lot.hasTree,
+    notForSale: lot.status === 'Not for Sale',
     dash,
   }
 }
@@ -1387,13 +1391,25 @@ export function UnifiedParkMap({
                 customerMode={mode === 'customer'}
                 size="sm"
               />
-              {hoveredLot.hasTree && (
+              {hoveredLot.status === 'Not for Sale' ? (
+                <span
+                  className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold"
+                  style={{
+                    backgroundColor: '#DCFCE7',
+                    borderColor: '#166534',
+                    color: '#14532D',
+                  }}
+                >
+                  <Trees className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  <span>Protected Tree</span>
+                </span>
+              ) : hoveredLot.hasTree ? (
                 <Trees
                   className="h-3.5 w-3.5 shrink-0"
-                  style={{ color: 'var(--color-status-available)' }}
-                  aria-label="Includes Tree"
+                  style={{ color: '#14532D' }}
+                  aria-label="Protected Tree"
                 />
-              )}
+              ) : null}
             </div>
           )}
 

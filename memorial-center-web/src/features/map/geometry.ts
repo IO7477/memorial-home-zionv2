@@ -68,7 +68,12 @@ export function generateLotsFromBlock(block: LotBlock, sectionName: string): Lot
       const override = block.slotOverrides?.[slotLetter]
       const tier = override?.tier ?? block.defaultTier
       const hasTree = override?.hasTree ?? false
-      const status = override?.status ?? 'Available'
+      const status = override?.status ?? (hasTree ? 'Not for Sale' : 'Available')
+      const notes =
+        override?.notes ??
+        (hasTree && status === 'Not for Sale'
+          ? 'Not for sale — occupied by a protected park tree.'
+          : undefined)
       const price = override?.price ?? block.defaultPrice
 
       lots.push({
@@ -86,6 +91,7 @@ export function generateLotsFromBlock(block: LotBlock, sectionName: string): Lot
         price,
         dimensions: block.dimensions,
         polygonCoords: [tl, tr, br, bl],
+        ...(notes ? { notes } : {}),
       })
     }
   }

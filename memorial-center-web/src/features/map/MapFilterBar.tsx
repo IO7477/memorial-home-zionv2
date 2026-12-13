@@ -46,7 +46,7 @@ export function MapFilterBar({
     filters.search !== DEFAULT_MAP_FILTERS.search || activePopoverFilterCount > 0
 
   const statusOptions =
-    mode === 'customer' ? ['Available', 'Unavailable'] : [...LOT_STATUSES]
+    mode === 'customer' ? ['Available', 'Not for Sale', 'Unavailable'] : [...LOT_STATUSES]
 
   useEffect(() => {
     if (!isOpen) return

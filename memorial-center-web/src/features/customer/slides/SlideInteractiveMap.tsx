@@ -307,16 +307,21 @@ export function SlideInteractiveMap({
         <div
           className="flex items-start gap-2.5 rounded-xl border p-3.5 text-xs leading-relaxed"
           style={{
-            backgroundColor: 'var(--color-surface-card)',
-            borderColor: 'var(--color-border-subtle)',
-            color: 'var(--color-ink-secondary)',
+            backgroundColor:
+              lot.status === 'Not for Sale' ? '#F0FDF4' : 'var(--color-surface-card)',
+            borderColor:
+              lot.status === 'Not for Sale' ? '#166534' : 'var(--color-border-subtle)',
+            color:
+              lot.status === 'Not for Sale' ? '#14532D' : 'var(--color-ink-secondary)',
           }}
         >
           <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <span>
-            {lot.status === 'Reserved'
-              ? 'This plot currently has an active reservation hold. Please select an Available plot (green) to submit an inquiry.'
-              : 'This plot is currently unavailable for new inquiries. Please explore nearby Available plots highlighted in green.'}
+            {lot.status === 'Not for Sale'
+              ? 'This plot is marked Not for Sale because it is occupied by a protected park tree. Please select an Available plot highlighted in green to submit an inquiry.'
+              : lot.status === 'Reserved'
+                ? 'This plot currently has an active reservation hold. Please select an Available plot (green) to submit an inquiry.'
+                : 'This plot is currently unavailable for new inquiries. Please explore nearby Available plots highlighted in green.'}
           </span>
         </div>
       </div>
@@ -806,6 +811,7 @@ export function SlideInteractiveMap({
                   >
                     <option value="All">All Statuses</option>
                     <option value="Available">Available</option>
+                    <option value="Not for Sale">Not for Sale (Trees)</option>
                     <option value="Unavailable">Unavailable</option>
                   </select>
                 </div>
@@ -819,18 +825,18 @@ export function SlideInteractiveMap({
                     className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer"
                     style={{
                       backgroundColor: filters.withTreesOnly
-                        ? '#E8F4EE'
+                        ? '#DCFCE7'
                         : 'var(--color-surface-canvas)',
                       borderColor: filters.withTreesOnly
-                        ? 'var(--color-status-available)'
+                        ? '#166534'
                         : 'var(--color-border-subtle)',
                       color: filters.withTreesOnly
-                        ? 'var(--color-status-available)'
+                        ? '#14532D'
                         : 'var(--color-ink-primary)',
                     }}
                   >
                     <Trees className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>With Trees</span>
+                    <span>Tree Plots</span>
                   </button>
                 </div>
               </div>
