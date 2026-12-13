@@ -1,4 +1,4 @@
-import { ChevronRight, MapPin } from 'lucide-react'
+import { ArrowLeft, ChevronRight } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { ParkSection } from '../../types/schemas'
 
@@ -36,11 +36,15 @@ export function SectionalHeaderBar({
           <button
             type="button"
             onClick={onBackToOverview}
-            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 font-medium transition-colors hover:bg-[#E6EFEA] cursor-pointer"
-            style={{ color: 'var(--color-brand-primary)' }}
+            className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors hover:bg-[#DCE9E2] cursor-pointer"
+            style={{
+              backgroundColor: 'var(--color-surface-subtle)',
+              borderColor: 'var(--color-border-subtle)',
+              color: 'var(--color-brand-primary)',
+            }}
           >
-            <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>Park Overview</span>
+            <ArrowLeft className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>Back to Overview</span>
           </button>
 
           <ChevronRight

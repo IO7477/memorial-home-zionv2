@@ -85,13 +85,17 @@ export function computeConvexHull(points: CoordinatePair[]): CoordinatePair[] {
  * section's true Park Overview footprint (1000x800 Leaflet CRS.Simple space) so zooming
  * into any lawn reveals its blocks and plots aligned in place with real park roads.
  */
-export function projectSectionLotsToOverview(section: ParkSection, sectionLots: Lot[]): Lot[] {
+export function projectSectionLotsToOverview(
+  section: ParkSection,
+  sectionLots: Lot[],
+  fitsOverride?: Record<string, [number, number, number, number, number, number]>,
+): Lot[] {
   if (sectionLots.length === 0 || section.overviewPolygonCoords.length < 3) {
     return sectionLots
   }
 
   // Fitted placement (scripts/site-plan/fit_sections.py): every lot inside its lawn.
-  const fit = SECTION_FITS[section.id]
+  const fit = fitsOverride?.[section.id] ?? SECTION_FITS[section.id]
   if (fit) {
     const [a, b, c, d, e, f] = fit
     const sheetH = section.bounds[1][0]

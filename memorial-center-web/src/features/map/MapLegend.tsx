@@ -1,5 +1,4 @@
-import { Layers, X } from 'lucide-react'
-import { useState } from 'react'
+import { Layers } from 'lucide-react'
 import {
   AVAILABLE_TIER_LEGEND_ITEMS,
   CUSTOMER_STATUS_LEGEND_ITEMS,
@@ -12,72 +11,43 @@ interface MapLegendProps {
 }
 
 export function MapLegend({ mode }: MapLegendProps) {
-  const [isOpen, setIsOpen] = useState(false)
   const statusItems =
     mode === 'customer' ? CUSTOMER_STATUS_LEGEND_ITEMS : STAFF_STATUS_LEGEND_ITEMS
 
-  if (!isOpen) {
-    return (
-      <button
-        type="button"
-        onClick={() => setIsOpen(true)}
-        aria-expanded={false}
-        aria-label="Show map legend"
-        className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold shadow-sm backdrop-blur-sm transition-colors cursor-pointer hover:bg-white"
-        style={{
-          backgroundColor: 'rgba(255, 255, 255, 0.94)',
-          borderColor: 'var(--color-border-subtle)',
-          color: 'var(--color-ink-primary)',
-        }}
-      >
-        <Layers className="h-3.5 w-3.5" style={{ color: 'var(--color-brand-primary)' }} aria-hidden="true" />
-        <span>Legend</span>
-      </button>
-    )
-  }
-
   return (
     <div
-      className="pointer-events-auto rounded-xl border shadow-md backdrop-blur-sm overflow-hidden min-w-[205px]"
+      role="region"
+      aria-label="Map legend"
+      className="pointer-events-auto rounded-xl border shadow-md backdrop-blur-sm overflow-hidden min-w-[190px]"
       style={{
         backgroundColor: 'rgba(255, 255, 255, 0.96)',
         borderColor: 'var(--color-border-subtle)',
       }}
     >
       <div
-        className="flex items-center justify-between gap-3 border-b px-3 py-2"
+        className="flex items-center gap-1.5 border-b px-2.5 py-1.5"
         style={{ borderColor: 'var(--color-border-subtle)' }}
       >
+        <Layers className="h-3.5 w-3.5" style={{ color: 'var(--color-brand-primary)' }} aria-hidden="true" />
         <span
-          className="inline-flex items-center gap-1.5 text-xs font-semibold"
+          className="text-xs font-semibold"
           style={{ color: 'var(--color-ink-primary)' }}
         >
-          <Layers className="h-3.5 w-3.5" style={{ color: 'var(--color-brand-primary)' }} aria-hidden="true" />
-          <span>Map Legend</span>
+          Map Legend
         </span>
-        <button
-          type="button"
-          onClick={() => setIsOpen(false)}
-          aria-expanded
-          aria-label="Hide map legend"
-          className="rounded p-0.5 cursor-pointer hover:bg-black/5"
-          style={{ color: 'var(--color-ink-secondary)' }}
-        >
-          <X className="h-3.5 w-3.5" aria-hidden="true" />
-        </button>
       </div>
 
-      <div className="px-3 py-2.5 space-y-2.5">
-        <div className="space-y-1.5">
+      <div className="px-2.5 py-2 space-y-2">
+        <div className="space-y-1">
           <p
             className="text-[10px] font-semibold uppercase tracking-wider"
             style={{ color: 'var(--color-ink-secondary)' }}
           >
             Available by Type / Tier
           </p>
-          <ul className="space-y-1.5">
+          <ul className="space-y-1">
             {AVAILABLE_TIER_LEGEND_ITEMS.map((item) => (
-              <li key={item.label} className="flex items-center gap-2 text-xs">
+              <li key={item.label} className="flex items-center gap-2 text-[11px]">
                 <svg width="24" height="14" viewBox="0 0 24 14" aria-hidden="true" className="shrink-0">
                   <rect
                     x="1.5"
@@ -95,7 +65,7 @@ export function MapLegend({ mode }: MapLegendProps) {
               </li>
             ))}
 
-            <li className="flex items-center gap-2 text-xs">
+            <li className="flex items-center gap-2 text-[11px]">
               <svg width="24" height="14" viewBox="0 0 24 14" aria-hidden="true" className="shrink-0">
                 <rect
                   x="1.5"
@@ -116,7 +86,7 @@ export function MapLegend({ mode }: MapLegendProps) {
         </div>
 
         <div
-          className="border-t pt-2 space-y-1.5"
+          className="border-t pt-1.5 space-y-1"
           style={{ borderColor: 'var(--color-border-subtle)' }}
         >
           <p
@@ -125,9 +95,9 @@ export function MapLegend({ mode }: MapLegendProps) {
           >
             Lot Status
           </p>
-          <ul className="space-y-1.5">
+          <ul className="space-y-1">
             {statusItems.map((item) => (
-              <li key={item.label} className="flex items-center gap-2 text-xs">
+              <li key={item.label} className="flex items-center gap-2 text-[11px]">
                 <svg width="24" height="14" viewBox="0 0 24 14" aria-hidden="true" className="shrink-0">
                   <rect
                     x="1.5"
@@ -146,7 +116,7 @@ export function MapLegend({ mode }: MapLegendProps) {
               </li>
             ))}
 
-            <li className="flex items-center gap-2 text-xs">
+            <li className="flex items-center gap-2 text-[11px]">
               <svg width="24" height="14" viewBox="0 0 24 14" aria-hidden="true" className="shrink-0">
                 <rect
                   x="1.5"

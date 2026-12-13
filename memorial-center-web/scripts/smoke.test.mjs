@@ -41,6 +41,12 @@ async function loadBundledAppModules() {
     export { projectSectionLotsToOverview } from ${JSON.stringify(
       path.join(srcDir, 'features/map/overviewProjection.ts'),
     )};
+    export { MAPZION_SECTION_POLYGONS } from ${JSON.stringify(
+      path.join(srcDir, 'features/map/mapzionGeometry.ts'),
+    )};
+    export { MAPZION_SECTION_FITS } from ${JSON.stringify(
+      path.join(srcDir, 'features/map/mapzionSectionFits.ts'),
+    )};
   `
 
   const bundle = await rolldown({
@@ -400,6 +406,19 @@ test('on the overview every lot sits inside its own lawn', () => {
       lot.polygonCoords.some((pt) => !pointInRing(pt, section.overviewPolygonCoords)),
     )
     assert.equal(outside.length, 0, `${section.id}: ${outside.length} lots cross the lawn edge`)
+  }
+})
+
+test('on Mapzion.svg overview every lot sits inside its own parcel', () => {
+  for (const section of app.SEED_SECTIONS) {
+    const parcel = app.MAPZION_SECTION_POLYGONS[section.id]
+    assert.ok(parcel && parcel.length >= 3, `Missing Mapzion polygon for ${section.id}`)
+    const lots = app.SEED_LOTS.filter((lot) => lot.sectionId === section.id)
+    const placed = app.projectSectionLotsToOverview(section, lots, app.MAPZION_SECTION_FITS)
+    const outside = placed.filter((lot) =>
+      lot.polygonCoords.some((pt) => !pointInRing(pt, parcel)),
+    )
+    assert.equal(outside.length, 0, `${section.id}: ${outside.length} lots cross the Mapzion parcel edge`)
   }
 })
 

@@ -6,8 +6,6 @@ import { Compass, Info, LocateFixed, Minus, Plus, RotateCcw, Trees, X } from 'lu
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { StatusBadge } from '../../components/StatusBadge'
 import { SECTION_FITS } from '../../data/sectionFits'
-import { SITE_LANDMARKS } from '../../data/parkSiteGeo'
-import { svgToLeaflet } from '../../data/sections'
 import { lotService } from '../../services/lotService'
 import { sectionService } from '../../services/sectionService'
 import type { CoordinatePair, Lot, LotTier, ParkSection } from '../../types/schemas'
@@ -23,16 +21,27 @@ import {
 import { MapFilterBar } from './MapFilterBar'
 import { MapLegend } from './MapLegend'
 import { computeConvexHull, projectSectionLotsToOverview } from './overviewProjection'
+import { MAPZION_LANDMARKS, MAPZION_SECTION_LABELS, MAPZION_SECTION_POLYGONS } from './mapzionGeometry'
+import { MAPZION_SECTION_FITS } from './mapzionSectionFits'
+import { loadThemedMapzionImageUrl, MAPZION_BOUNDS_COORDS } from './mapzionOverlay'
 import { MAX_BOX, OVERVIEW_BOX, simplePolygon, simpleToLngLat, type LngLat } from './parkMapGeo'
 import { animateCamera, enterElements, pulseLine, revealFeatures, type MotionHandle } from './parkMapMotion'
-import { addParkImages, BLOCK_LAYERS, createParkStyle, LOT_LAYERS, ROAD_LAYERS, SECTION_LAYERS } from './parkMapStyle'
+import { addParkImages, BLOCK_LAYERS, createParkStyle, LOT_LAYERS, SECTION_LAYERS } from './parkMapStyle'
 import { SectionalHeaderBar } from './SectionalHeaderBar'
 
 interface UnifiedParkMapProps {
   mode: MapMode
   activeSectionId: string | null
   highlightedLotId?: string | null
+  focusedBlockCode?: string | null
   headerBadge?: string
+  fullBleed?: boolean
+  isActive?: boolean
+  hideBuiltInFilterBar?: boolean
+  panelLeftInset?: boolean
+  filters?: MapFilters
+  onFiltersChange?: (next: MapFilters) => void
+  onFocusBlock?: (blockCode: string | null) => void
   onSelectSection: (sectionId: string | null) => void
   renderInspectorFooter?: (lot: Lot) => ReactNode
 }
@@ -86,10 +95,6 @@ const COMPACT_BADGE_SECTION_IDS = new Set([
   'eternal-lawns-4',
 ])
 
-const LANDMARK_MARKERS: Array<{ id: string; label: string; coords: CoordinatePair }> = SITE_LANDMARKS.map(
-  (landmark) => ({ id: landmark.id, label: landmark.label, coords: svgToLeaflet(landmark.at[0], landmark.at[1]) }),
-)
-
 const MAX_ZOOM = 17.5
 const OVERVIEW_PADDING = 16
 const SECTION_PADDING = 40
@@ -117,7 +122,7 @@ function getDominantTier(lotsInBlock: Lot[]): LotTier {
  * snapped to the nearest quarter turn so the map never rotates by more than 45°.
  */
 function sectionBearing(sectionId: string | null): number {
-  const fit = sectionId ? SECTION_FITS[sectionId] : undefined
+  const fit = sectionId ? (MAPZION_SECTION_FITS[sectionId] ?? SECTION_FITS[sectionId]) : undefined
   if (!fit) return 0
   const angle = (Math.atan2(fit[3], fit[0]) * 180) / Math.PI // clockwise on screen (SVG y is down)
   return ((angle % 90) + 135) % 90 - 45
@@ -208,7 +213,15 @@ export function UnifiedParkMap({
   mode,
   activeSectionId,
   highlightedLotId = null,
+  focusedBlockCode: controlledFocusedBlockCode,
   headerBadge,
+  fullBleed = false,
+  isActive = true,
+  hideBuiltInFilterBar = false,
+  panelLeftInset = false,
+  filters: controlledFilters,
+  onFiltersChange,
+  onFocusBlock,
   onSelectSection,
   renderInspectorFooter,
 }: UnifiedParkMapProps) {
@@ -221,16 +234,26 @@ export function UnifiedParkMap({
   const cameraMotionRef = useRef<MotionHandle | null>(null)
   const hoverRef = useRef<{ source: string; id: number } | null>(null)
   const onSelectSectionRef = useRef(onSelectSection)
+  const onFocusBlockRef = useRef(onFocusBlock)
   const activeSectionIdRef = useRef(activeSectionId)
   const lastFlownSectionRef = useRef<string | null>(null)
   const lastFlownHighlightRef = useRef<string | null>(null)
+  const lastFlownBlockRef = useRef<string | null>(null)
   const enteredRef = useRef(false)
   const markersOnMapRef = useRef(new WeakSet<maplibregl.Marker>())
 
   const [mapInstance, setMapInstance] = useState<MapLibreMap | null>(null)
   const [zoomLevel, setZoomLevel] = useState(0)
   const [bearing, setBearing] = useState(0)
-  const [filters, setFilters] = useState<MapFilters>(DEFAULT_MAP_FILTERS)
+  const [internalFilters, setInternalFilters] = useState<MapFilters>(DEFAULT_MAP_FILTERS)
+  const filters = controlledFilters ?? internalFilters
+  const setFilters = (next: MapFilters) => {
+    if (onFiltersChange) {
+      onFiltersChange(next)
+    } else {
+      setInternalFilters(next)
+    }
+  }
   const [focusedState, setFocusedState] = useState<{
     sectionId: string | null
     blockCode: string | null
@@ -240,17 +263,100 @@ export function UnifiedParkMap({
     lotId: string | null
   }>({ sectionId: null, lotId: null })
   const [dismissedHighlightId, setDismissedHighlightId] = useState<string | null>(null)
+  const [prevHighlightId, setPrevHighlightId] = useState<string | null>(highlightedLotId)
   const [hoveredLot, setHoveredLot] = useState<Lot | null>(null)
   const [hoveredBlock, setHoveredBlock] = useState<BlockSummary | null>(null)
   const [comingSoonNotice, setComingSoonNotice] = useState<string | null>(null)
+  const [mapzionReady, setMapzionReady] = useState(false)
+
+  if (highlightedLotId !== prevHighlightId) {
+    setPrevHighlightId(highlightedLotId)
+    if (highlightedLotId) {
+      setDismissedHighlightId(null)
+      setSelectedState({ sectionId: null, lotId: null })
+    }
+  }
 
   useEffect(() => {
     onSelectSectionRef.current = onSelectSection
   }, [onSelectSection])
 
   useEffect(() => {
+    onFocusBlockRef.current = onFocusBlock
+  }, [onFocusBlock])
+
+  useEffect(() => {
     activeSectionIdRef.current = activeSectionId
   }, [activeSectionId])
+
+  useEffect(() => {
+    if (!isActive || !mapRef.current) return
+    const map = mapRef.current
+    const raf = requestAnimationFrame(() => map.resize())
+    const timer = window.setTimeout(() => map.resize(), 380)
+    return () => {
+      cancelAnimationFrame(raf)
+      window.clearTimeout(timer)
+    }
+  }, [isActive])
+
+  // Load user's Mapzion.svg directly as the Level 1 overview layer aligned to 1000x800.
+  useEffect(() => {
+    const map = mapInstance
+    if (!map) return
+    let cancelled = false
+    let objectUrl: string | null = null
+
+    loadThemedMapzionImageUrl()
+      .then((url) => {
+        if (cancelled || !map.getStyle()) {
+          URL.revokeObjectURL(url)
+          return
+        }
+        objectUrl = url
+        if (!map.getSource('mapzion-overview')) {
+          map.addSource('mapzion-overview', {
+            type: 'image',
+            url,
+            coordinates: MAPZION_BOUNDS_COORDS,
+          })
+        }
+        if (!map.getLayer('mapzion-overview-layer')) {
+          map.addLayer(
+            {
+              id: 'mapzion-overview-layer',
+              type: 'raster',
+              source: 'mapzion-overview',
+              paint: {
+                'raster-opacity': activeSectionIdRef.current ? 0.28 : 1,
+                'raster-fade-duration': 150,
+              },
+            },
+            'sections-fill',
+          )
+        }
+        setMapzionReady(true)
+      })
+      .catch(() => {
+        // Fallback: keep procedural site layers visible if Mapzion.svg fails to decode.
+      })
+
+    return () => {
+      cancelled = true
+      if (objectUrl) {
+        URL.revokeObjectURL(objectUrl)
+      }
+    }
+  }, [mapInstance])
+
+  // Dim the Mapzion.svg overview backdrop on Level 2/3 so blocks and plots read clearly.
+  useEffect(() => {
+    const map = mapInstance
+    if (!map || !mapzionReady) return
+    if (map.getLayer('mapzion-overview-layer')) {
+      map.setPaintProperty('mapzion-overview-layer', 'raster-opacity', activeSectionId ? 0.28 : 1)
+    }
+  }, [mapInstance, mapzionReady, activeSectionId])
 
   const sectionsQuery = useQuery({
     queryKey: ['sections'],
@@ -270,21 +376,26 @@ export function UnifiedParkMap({
     [sections, activeSectionId],
   )
 
+  const allMatchingIds = useMemo(
+    () => filterLots(allLots, filters, mode),
+    [allLots, filters, mode],
+  )
+
   const availableCountBySection = useMemo(() => {
     const counts = new Map<string, number>()
     for (const lot of allLots) {
-      if (lot.status === 'Available') {
+      if (lot.status === 'Available' && allMatchingIds.has(lot.id)) {
         counts.set(lot.sectionId, (counts.get(lot.sectionId) ?? 0) + 1)
       }
     }
     return counts
-  }, [allLots])
+  }, [allLots, allMatchingIds])
 
   // Place only the active section's lots on the overview canvas, inside its lawn.
   const projectedSectionLots = useMemo(() => {
     if (!activeSection) return EMPTY_LOTS
     const sectionLots = allLots.filter((l) => l.sectionId === activeSection.id)
-    return projectSectionLotsToOverview(activeSection, sectionLots)
+    return projectSectionLotsToOverview(activeSection, sectionLots, MAPZION_SECTION_FITS)
   }, [activeSection, allLots])
 
   const matchingIds = useMemo(
@@ -330,7 +441,9 @@ export function UnifiedParkMap({
     let blockId = 0
     for (const [blockCode, { lots: blockLots, allPoints }] of grouped) {
       blockId += 1
-      const availableInBlock = blockLots.filter((l) => l.status === 'Available')
+      const availableInBlock = blockLots.filter(
+        (l) => l.status === 'Available' && matchingIds.has(l.id),
+      )
       const firstAvailable = availableInBlock[0] ?? blockLots[0]
       const representativeLot: Lot = {
         ...firstAvailable,
@@ -360,7 +473,7 @@ export function UnifiedParkMap({
     }
 
     return { lotPlacements: placements, lotById: byId, blockSummaries: summaries, blockByCode: byCode }
-  }, [projectedSectionLots])
+  }, [projectedSectionLots, matchingIds])
 
   const highlightedLot = useMemo(() => {
     if (!highlightedLotId) return null
@@ -368,9 +481,11 @@ export function UnifiedParkMap({
   }, [highlightedLotId, projectedSectionLots])
 
   const focusedBlockCode =
-    focusedState.sectionId === activeSectionId
-      ? focusedState.blockCode
-      : highlightedLot?.blockCode ?? null
+    controlledFocusedBlockCode !== undefined
+      ? controlledFocusedBlockCode
+      : focusedState.sectionId === activeSectionId
+        ? focusedState.blockCode
+        : highlightedLot?.blockCode ?? null
 
   const selectedLotId =
     selectedState.sectionId === activeSectionId
@@ -385,8 +500,10 @@ export function UnifiedParkMap({
   )
 
   const activeSectionPoints = useMemo(() => {
-    if (!activeSection || activeSection.overviewPolygonCoords.length < 3) return null
-    return activeSection.overviewPolygonCoords.map(simpleToLngLat)
+    if (!activeSection) return null
+    const coords = MAPZION_SECTION_POLYGONS[activeSection.id] ?? activeSection.overviewPolygonCoords
+    if (coords.length < 3) return null
+    return coords.map(simpleToLngLat)
   }, [activeSection])
 
   const activeBearing = useMemo(() => sectionBearing(activeSectionId), [activeSectionId])
@@ -515,7 +632,6 @@ export function UnifiedParkMap({
         ...(isPlotLevelRef.current ? LOT_LAYERS : []),
         ...(activeSectionIdRef.current && !isPlotLevelRef.current ? BLOCK_LAYERS : []),
         ...SECTION_LAYERS,
-        ...ROAD_LAYERS,
       ].filter((id) => map.getLayer(id))
       const hits = map.queryRenderedFeatures(point, { layers })
       return hits.find((f) => !(f.layer.id === 'sections-fill' && f.properties.sid === activeSectionIdRef.current)) ?? null
@@ -561,12 +677,6 @@ export function UnifiedParkMap({
               : `<strong>${p.name}</strong> · Coming Soon (${p.pageRef})`,
           )
           .addTo(map)
-      } else {
-        setHover({ source: 'roads', id })
-        setHoveredLot(null)
-        setHoveredBlock(null)
-        canvas.style.cursor = ''
-        tooltip.setLngLat(e.lngLat).setHTML(String(hit.properties.name)).addTo(map)
       }
     }
 
@@ -581,6 +691,7 @@ export function UnifiedParkMap({
         if (!lot) return
         if (focusedBlockCodeRef.current && lot.blockCode !== focusedBlockCodeRef.current) {
           setFocusedState({ sectionId: currentSec, blockCode: lot.blockCode })
+          onFocusBlockRef.current?.(lot.blockCode)
         }
         setSelectedState({ sectionId: currentSec, lotId: lot.id })
       } else if (hit.layer.id === 'blocks-fill') {
@@ -590,6 +701,7 @@ export function UnifiedParkMap({
         setHoveredLot(null)
         setSelectedState({ sectionId: currentSec, lotId: null })
         setFocusedState({ sectionId: currentSec, blockCode: block.blockCode })
+        onFocusBlockRef.current?.(block.blockCode)
         flyTo(
           fitCamera(map, block.points, {
             bearing: sectionBearing(currentSec),
@@ -609,8 +721,8 @@ export function UnifiedParkMap({
         setHoveredBlock(null)
         setHoveredLot(null)
         setFocusedState({ sectionId: section.id, blockCode: null })
+        onFocusBlockRef.current?.(null)
         setSelectedState({ sectionId: section.id, lotId: null })
-        setFilters(DEFAULT_MAP_FILTERS)
         onSelectSectionRef.current(section.id)
       }
     }
@@ -666,18 +778,22 @@ export function UnifiedParkMap({
     const data: FeatureCollection<Polygon> = {
       type: 'FeatureCollection',
       features: sections
-        .filter((s) => s.overviewPolygonCoords.length >= 3)
-        .map((section, i) => ({
-          type: 'Feature',
-          id: i + 1,
-          geometry: simplePolygon(section.overviewPolygonCoords),
-          properties: {
-            sid: section.id,
-            name: section.name,
-            pageRef: section.pageRef,
-            digitized: section.isDigitized,
-          },
-        })),
+        .map((section, i) => {
+          const coords = MAPZION_SECTION_POLYGONS[section.id] ?? section.overviewPolygonCoords
+          if (coords.length < 3) return null
+          return {
+            type: 'Feature' as const,
+            id: i + 1,
+            geometry: simplePolygon(coords),
+            properties: {
+              sid: section.id,
+              name: section.name,
+              pageRef: section.pageRef,
+              digitized: section.isDigitized,
+            },
+          }
+        })
+        .filter((f): f is NonNullable<typeof f> => f !== null),
     }
     source.setData(data)
 
@@ -690,7 +806,7 @@ export function UnifiedParkMap({
         element: markerElement(sectionLabelHtml(section, availableCountBySection.get(section.id) ?? 0)),
         anchor: 'center',
         rotationAlignment: 'viewport',
-      }).setLngLat(simpleToLngLat(section.labelPosition)),
+      }).setLngLat(simpleToLngLat(MAPZION_SECTION_LABELS[section.id] ?? section.labelPosition)),
     )
 
     // Page entrance: lawns fade in one after another, then their labels rise into place.
@@ -724,13 +840,13 @@ export function UnifiedParkMap({
     for (const marker of sectionMarkersRef.current) show(marker, showLabels)
 
     if (landmarkMarkersRef.current.length === 0) {
-      landmarkMarkersRef.current = LANDMARK_MARKERS.map((landmark) =>
+      landmarkMarkersRef.current = MAPZION_LANDMARKS.map((landmark) =>
         new maplibregl.Marker({
           element: markerElement(
-            `<div class="mhz-ov-landmark" style="display:inline-flex;align-items:center;justify-content:center;width:96px;padding:1.5px 6px;border-radius:9999px;background:rgba(255,255,255,0.95);border:1px solid #C5A059;color:#1A1D20;font-family:var(--font-sans);font-size:10px;font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,0.14);white-space:nowrap;pointer-events:none;">${landmark.label}</div>`,
+            `<div class="mhz-ov-landmark" style="display:inline-flex;align-items:center;justify-content:center;padding:2px 8px;border-radius:9999px;background:rgba(255,255,255,0.95);border:1px solid #C5A059;color:#1A1D20;font-family:var(--font-sans);font-size:10px;font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,0.14);white-space:nowrap;pointer-events:none;">${landmark.label}</div>`,
           ),
           anchor: 'center',
-        }).setLngLat(simpleToLngLat(landmark.coords)),
+        }).setLngLat(simpleToLngLat(landmark.position)),
       )
     }
     for (const marker of landmarkMarkersRef.current) show(marker, !isPlotLevel)
@@ -917,6 +1033,7 @@ export function UnifiedParkMap({
     if (!activeSectionId) {
       if (lastFlownSectionRef.current !== null) {
         lastFlownSectionRef.current = null
+        lastFlownBlockRef.current = null
         flyTo(overviewCamera(map), 800)
       }
       return
@@ -924,11 +1041,39 @@ export function UnifiedParkMap({
 
     if (highlightedLotId) return
 
+    if (controlledFocusedBlockCode && blockByCode.has(controlledFocusedBlockCode)) {
+      const key = `${activeSectionId}:${controlledFocusedBlockCode}`
+      if (lastFlownBlockRef.current !== key) {
+        lastFlownBlockRef.current = key
+        lastFlownSectionRef.current = activeSectionId
+        const block = blockByCode.get(controlledFocusedBlockCode)!
+        flyTo(
+          fitCamera(map, block.points, {
+            bearing: activeBearing,
+            padding: BLOCK_PADDING,
+            maxZoom: sectionFitZoom + BLOCK_ZOOM_GAIN,
+          }),
+          850,
+        )
+      }
+      return
+    }
+
     if (activeSectionPoints && lastFlownSectionRef.current !== activeSectionId) {
       lastFlownSectionRef.current = activeSectionId
+      lastFlownBlockRef.current = null
       flyTo(fitCamera(map, activeSectionPoints, { bearing: activeBearing, padding: SECTION_PADDING }), 1000)
     }
-  }, [activeSectionId, activeSectionPoints, activeBearing, highlightedLotId, mapInstance])
+  }, [
+    activeSectionId,
+    activeSectionPoints,
+    activeBearing,
+    highlightedLotId,
+    controlledFocusedBlockCode,
+    blockByCode,
+    sectionFitZoom,
+    mapInstance,
+  ])
 
   // Locator deep-link: glide straight to the target plot's block.
   useEffect(() => {
@@ -953,7 +1098,7 @@ export function UnifiedParkMap({
     setHoveredLot(null)
     setFocusedState({ sectionId: null, blockCode: null })
     setSelectedState({ sectionId: null, lotId: null })
-    setFilters(DEFAULT_MAP_FILTERS)
+    onFocusBlockRef.current?.(null)
     onSelectSection(null)
   }
 
@@ -962,6 +1107,7 @@ export function UnifiedParkMap({
     setHoveredBlock(null)
     setFocusedState({ sectionId: activeSectionId, blockCode: null })
     setSelectedState({ sectionId: activeSectionId, lotId: null })
+    onFocusBlockRef.current?.(null)
     if (highlightedLotId) {
       setDismissedHighlightId(highlightedLotId)
     }
@@ -1003,8 +1149,8 @@ export function UnifiedParkMap({
   }
 
   const sectionAvailableCount = useMemo(
-    () => projectedSectionLots.filter((l) => l.status === 'Available').length,
-    [projectedSectionLots],
+    () => projectedSectionLots.filter((l) => l.status === 'Available' && matchingIds.has(l.id)).length,
+    [projectedSectionLots, matchingIds],
   )
   const focusedBlock = focusedBlockCode ? blockByCode.get(focusedBlockCode) ?? null : null
   const headerAvailableCount = focusedBlock ? focusedBlock.availableCount : sectionAvailableCount
@@ -1016,8 +1162,8 @@ export function UnifiedParkMap({
 
   return (
     <>
-      <div className="space-y-2">
-        {activeSectionId && (
+      <div className={fullBleed ? 'relative flex h-full w-full flex-col' : 'space-y-2'}>
+        {activeSectionId && !fullBleed && (
           <SectionalHeaderBar
             section={activeSection}
             availableLots={headerAvailableCount}
@@ -1026,22 +1172,28 @@ export function UnifiedParkMap({
             onBackToSection={handleBackToSection}
             headerBadge={headerBadge}
             rightSlot={
-              <MapFilterBar
-                filters={filters}
-                mode={mode}
-                totalCount={projectedSectionLots.length}
-                matchedCount={matchingIds.size}
-                onChange={setFilters}
-                onReset={handleResetFilters}
-              />
+              hideBuiltInFilterBar ? undefined : (
+                <MapFilterBar
+                  filters={filters}
+                  mode={mode}
+                  totalCount={projectedSectionLots.length}
+                  matchedCount={matchingIds.size}
+                  onChange={setFilters}
+                  onReset={handleResetFilters}
+                />
+              )
             }
           />
         )}
 
         <div
-          className="relative isolate w-full h-[calc(100vh-140px)] min-h-[520px] rounded-2xl border overflow-hidden shadow-xs"
+          className={
+            fullBleed
+              ? 'relative isolate h-full w-full overflow-hidden'
+              : 'relative isolate w-full h-[calc(100vh-140px)] min-h-[520px] rounded-2xl border overflow-hidden shadow-xs'
+          }
           style={{
-            borderColor: 'var(--color-border-subtle)',
+            borderColor: fullBleed ? undefined : 'var(--color-border-subtle)',
             backgroundColor: '#F4F7F5',
           }}
         >
@@ -1051,9 +1203,43 @@ export function UnifiedParkMap({
             aria-label="Mt. Zion Memorial Park Rosales interactive map"
           />
 
+          {/* Floating Sectional Breadcrumb in Full-Bleed Slide Mode */}
+          {activeSectionId && fullBleed && (
+            <div
+              className={`pointer-events-auto absolute top-3 z-[410] right-3 ${
+                panelLeftInset ? 'left-3 lg:left-[444px] lg:right-14' : 'left-3'
+              }`}
+            >
+              <SectionalHeaderBar
+                section={activeSection}
+                availableLots={headerAvailableCount}
+                focusedBlockCode={focusedBlockCode}
+                onBackToOverview={handleBackToOverview}
+                onBackToSection={handleBackToSection}
+                headerBadge={headerBadge}
+                rightSlot={
+                  hideBuiltInFilterBar ? undefined : (
+                    <MapFilterBar
+                      filters={filters}
+                      mode={mode}
+                      totalCount={projectedSectionLots.length}
+                      matchedCount={matchingIds.size}
+                      onChange={setFilters}
+                      onReset={handleResetFilters}
+                    />
+                  )
+                }
+              />
+            </div>
+          )}
+
           {/* Level 1 Instruction Banner & Coming Soon Toast */}
           {(!activeSectionId || comingSoonNotice || showEmptyFilteredBanner) && (
-            <div className="pointer-events-none absolute inset-x-3 top-3 z-[400] flex flex-wrap items-start justify-between gap-2">
+            <div
+              className={`pointer-events-none absolute top-3 z-[400] flex flex-wrap items-start justify-between gap-2 right-3 ${
+                panelLeftInset ? 'left-3 lg:left-[444px] lg:right-14' : 'left-3'
+              }`}
+            >
               {!activeSectionId && (
                 <div
                   className="pointer-events-auto rounded-lg border px-3 py-1.5 shadow-sm backdrop-blur-sm"
@@ -1130,7 +1316,9 @@ export function UnifiedParkMap({
             <div
               role="status"
               aria-live="polite"
-              className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 z-[410] flex items-center gap-2 rounded-full border px-3.5 py-1.5 shadow-md backdrop-blur-sm whitespace-nowrap"
+              className={`pointer-events-none absolute left-1/2 -translate-x-1/2 z-[410] flex items-center gap-2 rounded-full border px-3.5 py-1.5 shadow-md backdrop-blur-sm whitespace-nowrap ${
+                fullBleed ? 'bottom-3 sm:bottom-14' : 'bottom-3'
+              }`}
               style={{
                 backgroundColor: 'rgba(255, 255, 255, 0.96)',
                 borderColor: 'var(--color-brand-accent)',
@@ -1173,7 +1361,9 @@ export function UnifiedParkMap({
             <div
               role="status"
               aria-live="polite"
-              className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 z-[410] flex items-center gap-2 rounded-full border px-3.5 py-1.5 shadow-md backdrop-blur-sm whitespace-nowrap"
+              className={`pointer-events-none absolute left-1/2 -translate-x-1/2 z-[410] flex items-center gap-2 rounded-full border px-3.5 py-1.5 shadow-md backdrop-blur-sm whitespace-nowrap ${
+                fullBleed ? 'bottom-3 sm:bottom-14' : 'bottom-3'
+              }`}
               style={{
                 backgroundColor: 'rgba(255, 255, 255, 0.96)',
                 borderColor: 'var(--color-brand-accent)',
@@ -1228,7 +1418,9 @@ export function UnifiedParkMap({
           {/* Bottom-Left Legend */}
           {!activeSectionId ? (
             <div
-              className="pointer-events-auto absolute bottom-3 left-3 z-[400] rounded-xl border px-2.5 py-2 shadow-sm backdrop-blur-sm space-y-1"
+              className={`pointer-events-auto absolute bottom-3 z-[400] rounded-xl border px-2.5 py-2 shadow-sm backdrop-blur-sm space-y-1 ${
+                panelLeftInset ? 'left-3 lg:left-[444px]' : 'left-3'
+              }`}
               style={{
                 backgroundColor: 'rgba(255, 255, 255, 0.94)',
                 borderColor: 'var(--color-border-subtle)',
@@ -1252,30 +1444,12 @@ export function UnifiedParkMap({
               )}
             </div>
           ) : (
-            <div className="pointer-events-none absolute bottom-3 left-3 z-[400] max-w-[230px]">
-              <MapLegend mode={mode} />
-            </div>
-          )}
-
-          {!activeSectionId && (
             <div
-              className="pointer-events-none absolute bottom-3 right-16 z-[400] hidden sm:block rounded-lg border px-3 py-2 shadow-sm backdrop-blur-sm"
-              style={{ backgroundColor: 'rgba(255, 255, 255, 0.92)', borderColor: 'var(--color-border-subtle)' }}
+              className={`pointer-events-none absolute bottom-3 z-[400] max-w-[230px] ${
+                panelLeftInset ? 'left-3 lg:left-[444px]' : 'left-3'
+              }`}
             >
-              <div className="flex items-baseline justify-between gap-6">
-                <span className="text-[13px] font-semibold" style={{ fontFamily: 'var(--font-display)', color: 'var(--color-ink-primary)' }}>
-                  Mt. Zion Memorial Park · Rosales
-                </span>
-                <span className="text-[9px] font-bold tracking-[0.12em]" style={{ color: 'var(--color-brand-primary)' }}>
-                  SITE PLAN
-                </span>
-              </div>
-              <div className="mt-1 grid grid-cols-2 gap-x-5 text-[9px] tracking-[0.06em]" style={{ color: 'var(--color-ink-secondary)' }}>
-                <span>Brgy. Palakipak, Rosales, Pangasinan</span>
-                <span>PHASE 1 · 47,001.00 SQM</span>
-                <span>Traced from official sectional maps (2024)</span>
-                <span>PHASE 2 · 37,382.00 SQM</span>
-              </div>
+              <MapLegend mode={mode} />
             </div>
           )}
 

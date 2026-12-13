@@ -9,32 +9,9 @@ import type {
   Map as MapLibreMap,
   StyleSpecification,
 } from 'maplibre-gl'
-import {
-  buildCenterlines,
-  buildGrid,
-  buildBuildingOutlines,
-  buildGate,
-  buildPathwalks,
-  buildPropertyLine,
-  buildRoadLabels,
-  buildRoads,
-  buildRoundabout,
-  buildSite,
-  buildSiteLabels,
-  buildStreetOutline,
-  EMPTY_COLLECTION,
-} from './parkMapGeo'
+import { EMPTY_COLLECTION } from './parkMapGeo'
 
-export const FONT_REGULAR = ['Noto Sans Regular']
 export const FONT_MEDIUM = ['Noto Sans Medium']
-export const FONT_ITALIC = ['Noto Sans Italic']
-
-/** Site-plan text keeps its printed size relative to the plan, like the SVG it replaces. */
-/**
- * Road names keep a fixed screen size, like street names on any web map. (A zoom-dependent size
- * would be laid out at the next zoom level's size and no longer fit along the shorter roads.)
- */
-const ROAD_TEXT_SIZE: ExpressionSpecification = ['case', ['get', 'highway'], 7.5, 6.2]
 
 function glyphsUrl(): string {
   const base = new URL(import.meta.env.BASE_URL ?? '/', window.location.href).href
@@ -54,7 +31,7 @@ const SECTION_FILL: ExpressionSpecification = [
   'case',
   ['!', ['get', 'digitized']],
   '#64748B',
-  '#2E7D5B',
+  '#3A7D5C',
 ]
 
 /** Lot / block style properties are precomputed per feature from getLotPolygonStyle. */
@@ -104,19 +81,6 @@ export function createParkStyle(): StyleSpecification {
     version: 8,
     glyphs: glyphsUrl(),
     sources: {
-      grid: { type: 'geojson', data: buildGrid() },
-      site: { type: 'geojson', data: buildSite() },
-      'property-line': { type: 'geojson', data: buildPropertyLine() },
-      roads: { type: 'geojson', data: buildRoads() },
-      'street-outline': { type: 'geojson', data: buildStreetOutline() },
-      pathwalks: { type: 'geojson', data: buildPathwalks() },
-      centerlines: { type: 'geojson', data: buildCenterlines() },
-      'building-outlines': { type: 'geojson', data: buildBuildingOutlines() },
-      gate: { type: 'geojson', data: buildGate() },
-      // maxzoom 9: the whole plan is one tile, so each road name keeps its full line for placement.
-      'road-labels': { type: 'geojson', data: buildRoadLabels(), maxzoom: 9 },
-      roundabout: { type: 'geojson', data: buildRoundabout() },
-      'site-labels': { type: 'geojson', data: buildSiteLabels() },
       sections: { type: 'geojson', data: EMPTY_COLLECTION },
       blocks: { type: 'geojson', data: EMPTY_COLLECTION },
       'block-labels': { type: 'geojson', data: EMPTY_COLLECTION },
@@ -125,58 +89,8 @@ export function createParkStyle(): StyleSpecification {
       pulse: { type: 'geojson', data: EMPTY_COLLECTION },
     },
     layers: [
-      { id: 'background', type: 'background', paint: { 'background-color': '#EEF3F0' } },
-      { id: 'paper', type: 'fill', source: 'site', filter: ['==', ['get', 'kind'], 'paper'], paint: { 'fill-color': '#F5F8F6' } },
-      {
-        id: 'grid-minor',
-        type: 'line',
-        source: 'grid',
-        filter: ['!', ['get', 'major']],
-        minzoom: 10.2,
-        paint: { 'line-color': '#E4EBE7', 'line-width': 0.5 },
-      },
-      { id: 'grid-major', type: 'line', source: 'grid', filter: ['get', 'major'], paint: { 'line-color': '#D6E0DA', 'line-width': 0.8 } },
-      {
-        id: 'trees',
-        type: 'fill',
-        source: 'site',
-        filter: ['==', ['get', 'kind'], 'tree'],
-        paint: { 'fill-color': '#DDE8E1', 'fill-outline-color': '#C3D4C9', 'fill-opacity': 0.9 },
-      },
-      { id: 'ground', type: 'fill', source: 'site', filter: ['==', ['get', 'kind'], 'ground'], paint: { 'fill-color': '#EAF1EC' } },
-      {
-        id: 'ground-edge',
-        type: 'line',
-        source: 'site',
-        filter: ['==', ['get', 'kind'], 'ground'],
-        paint: { 'line-color': '#8FA398', 'line-width': 1.1 },
-      },
-      { id: 'lawns', type: 'fill', source: 'site', filter: ['==', ['get', 'kind'], 'lawn'], paint: { 'fill-color': '#E1EBE4' } },
-      { id: 'lawns-dots', type: 'fill', source: 'site', filter: ['==', ['get', 'kind'], 'lawn'], paint: { 'fill-pattern': 'lawn-dots' } },
-      {
-        id: 'lawns-edge',
-        type: 'line',
-        source: 'site',
-        filter: ['==', ['get', 'kind'], 'lawn'],
-        paint: { 'line-color': '#BCCDC3', 'line-width': 0.7 },
-      },
-      { id: 'utility', type: 'fill', source: 'site', filter: ['==', ['get', 'kind'], 'utility'], paint: { 'fill-pattern': 'hatch-fine' } },
-      { id: 'reserve', type: 'fill', source: 'site', filter: ['==', ['get', 'kind'], 'reserve'], paint: { 'fill-color': '#E6ECE8' } },
-      {
-        id: 'reserve-hatch',
-        type: 'fill',
-        source: 'site',
-        filter: ['==', ['get', 'kind'], 'reserve'],
-        paint: { 'fill-pattern': 'hatch', 'fill-opacity': 0.55 },
-      },
-      {
-        id: 'reserve-edge',
-        type: 'line',
-        source: 'site',
-        filter: ['==', ['get', 'kind'], 'reserve'],
-        paint: { 'line-color': '#8FA398', 'line-width': 0.9, 'line-dasharray': [6, 3] },
-      },
-      // Sections (overview lawns). fill-opacity and outline react to hover and the drill-down level.
+      { id: 'background', type: 'background', paint: { 'background-color': '#F3F6F4' } },
+      // Sections (overview parcels): transparent at rest over Mapzion.svg; gold outline + soft tint on hover.
       {
         id: 'sections-fill',
         type: 'fill',
@@ -191,10 +105,8 @@ export function createParkStyle(): StyleSpecification {
               state('active'),
               0,
               state('context'),
-              ['case', state('hover'), 0.22, 0.08],
-              ['!', ['get', 'digitized']],
-              ['case', state('hover'), 0.18, 0.14],
-              ['case', state('hover'), 0.42, 0.26],
+              ['case', state('hover'), 0.22, 0],
+              ['case', state('hover'), 0.26, 0],
             ],
           ],
         },
@@ -210,6 +122,8 @@ export function createParkStyle(): StyleSpecification {
             '#2E5E4E',
             ['all', state('hover'), ['get', 'digitized']],
             '#C5A059',
+            state('hover'),
+            '#64748B',
             state('context'),
             ['case', ['get', 'digitized'], '#527366', '#94A3B8'],
             ['case', ['get', 'digitized'], '#2E5E4E', '#64748B'],
@@ -218,116 +132,25 @@ export function createParkStyle(): StyleSpecification {
             'case',
             state('active'),
             2.2,
-            ['all', state('hover'), ['get', 'digitized']],
-            ['case', state('context'), 2.4, 3.5],
-            state('context'),
+            state('hover'),
+            2.5,
             1.2,
-            ['case', ['get', 'digitized'], 2.5, 1.4],
           ],
           'line-opacity': [
             '*',
             num('reveal', 1),
-            ['case', state('active'), 0.85, state('context'), 0.45, ['case', ['get', 'digitized'], 0.95, 0.72]],
+            [
+              'case',
+              state('active'),
+              0.85,
+              state('hover'),
+              1,
+              state('context'),
+              0.35,
+              0,
+            ],
           ],
         },
-      },
-      { id: 'pads', type: 'fill', source: 'site', filter: ['==', ['get', 'kind'], 'pad'], paint: { 'fill-color': '#FFFFFF' } },
-      {
-        id: 'pads-edge',
-        type: 'line',
-        source: 'site',
-        filter: ['==', ['get', 'kind'], 'pad'],
-        paint: { 'line-color': '#BAC6BF', 'line-width': 0.9 },
-      },
-      { id: 'buildings', type: 'fill', source: 'site', filter: ['==', ['get', 'kind'], 'building'], paint: { 'fill-color': '#F6EFE0' } },
-      {
-        id: 'buildings-edge',
-        type: 'line',
-        source: 'building-outlines',
-        layout: { 'line-join': 'round' },
-        paint: { 'line-color': '#C5A059', 'line-width': 0.9 },
-      },
-      {
-        id: 'property-line',
-        type: 'line',
-        source: 'property-line',
-        paint: { 'line-color': '#5E7266', 'line-width': 0.9, 'line-dasharray': [14, 3, 2, 3] },
-      },
-      {
-        id: 'roads',
-        type: 'fill',
-        source: 'roads',
-        paint: {
-          'fill-color': [
-            'case',
-            ['get', 'highway'],
-            ['case', state('hover'), '#4F5B67', '#5D6A77'],
-            ['case', state('hover'), '#7A868E', '#8C979E'],
-          ],
-          'fill-antialias': true,
-        },
-      },
-      { id: 'street-outline', type: 'line', source: 'street-outline', paint: { 'line-color': '#5F6B73', 'line-width': 0.9 } },
-      { id: 'pathwalks', type: 'fill', source: 'pathwalks', paint: { 'fill-color': '#FBFCFB' } },
-      { id: 'pathwalks-edge', type: 'line', source: 'pathwalks', paint: { 'line-color': '#AFBDB5', 'line-width': 0.6 } },
-      {
-        id: 'centerlines',
-        type: 'line',
-        source: 'centerlines',
-        minzoom: 11.5,
-        paint: { 'line-color': '#E9EEF1', 'line-width': 0.6, 'line-opacity': 0.85, 'line-dasharray': [11, 4, 2, 4] },
-      },
-      { id: 'gate', type: 'fill', source: 'gate', paint: { 'fill-color': '#FFFFFF' } },
-      { id: 'gate-edge', type: 'line', source: 'gate', paint: { 'line-color': '#33404A', 'line-width': 0.9 } },
-      {
-        id: 'roundabout-ring',
-        type: 'line',
-        source: 'roundabout',
-        filter: ['==', ['get', 'kind'], 'ring'],
-        paint: { 'line-color': '#C5A059', 'line-width': 0.8 },
-      },
-      {
-        id: 'roundabout-hub',
-        type: 'circle',
-        source: 'roundabout',
-        filter: ['==', ['get', 'kind'], 'hub'],
-        paint: {
-          'circle-radius': ['interpolate', ['exponential', 2], ['zoom'], 10, 2, 13, 12],
-          'circle-color': '#FFFFFF',
-          'circle-stroke-color': '#C5A059',
-          'circle-stroke-width': 1.2,
-        },
-      },
-      {
-        id: 'site-labels',
-        type: 'symbol',
-        source: 'site-labels',
-        layout: {
-          'text-field': ['get', 'text'],
-          'text-font': FONT_ITALIC,
-          'text-size': 9,
-          'text-rotate': ['get', 'rotate'],
-          'text-rotation-alignment': 'map',
-          'text-letter-spacing': 0.08,
-        },
-        paint: { 'text-color': '#6B7C73' },
-      },
-      {
-        id: 'road-labels',
-        type: 'symbol',
-        source: 'road-labels',
-        layout: {
-          'symbol-placement': 'line-center',
-          'text-field': ['get', 'text'],
-          'text-font': FONT_MEDIUM,
-          'text-size': ROAD_TEXT_SIZE,
-          'text-letter-spacing': ['case', ['get', 'highway'], 0.24, 0.1],
-          'text-keep-upright': true,
-          'text-allow-overlap': true,
-          'text-ignore-placement': true,
-          'text-max-angle': 60,
-        },
-        paint: { 'text-color': ['case', ['get', 'highway'], '#F1F5F9', '#FFFFFF'] },
       },
       // Level 2: one footprint per block.
       {
@@ -398,11 +221,11 @@ export function createParkStyle(): StyleSpecification {
         layout: {
           'text-field': ['format', ['get', 'code'], { 'font-scale': 1 }, '\n', {}, ['get', 'count'], { 'font-scale': 0.86 }],
           'text-font': FONT_MEDIUM,
-          'text-size': ['interpolate', ['linear'], ['zoom'], 11.5, 7.5, 14, 10],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 11.5, 6.5, 14, 9],
           'text-line-height': 1.15,
           'icon-image': 'label-box',
           'icon-text-fit': 'both',
-          'icon-text-fit-padding': [1.5, 3.5, 1.5, 3.5],
+          'icon-text-fit-padding': [1, 2.5, 1, 2.5],
           'text-allow-overlap': true,
           'icon-allow-overlap': true,
         },
@@ -438,7 +261,6 @@ export function createParkStyle(): StyleSpecification {
 export const SECTION_LAYERS = ['sections-fill']
 export const BLOCK_LAYERS = ['blocks-fill']
 export const LOT_LAYERS = ['lots-fill']
-export const ROAD_LAYERS = ['roads']
 
 /** Fill patterns and the block-label box, drawn on canvases at the screen's pixel ratio. */
 export function addParkImages(map: MapLibreMap): void {

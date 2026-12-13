@@ -1,112 +1,125 @@
-import { Compass, Home, Map, Shield } from 'lucide-react'
-import { Link, NavLink, Outlet } from 'react-router-dom'
+import { ArrowRight } from 'lucide-react'
+import { Link, Outlet, useSearchParams } from 'react-router-dom'
 
-const CUSTOMER_NAV_ITEMS = [
-  { to: '/', label: 'Home', shortLabel: 'Home', icon: Home, end: true },
-  { to: '/locator', label: 'Deceased Locator', shortLabel: 'Locator', icon: Compass, end: false },
-  { to: '/map', label: 'Lot Map', shortLabel: 'Lot Map', icon: Map, end: false },
-] as const
+type CustomerNavSlide = 'home' | 'map' | 'packages'
+
+const NAV_ITEMS: ReadonlyArray<{
+  key: CustomerNavSlide
+  label: string
+  to: string
+}> = [
+  { key: 'home', label: 'Home', to: '/?slide=home' },
+  { key: 'map', label: 'Interactive Map', to: '/?slide=map' },
+  { key: 'packages', label: 'Packages', to: '/?slide=packages' },
+]
 
 export function AppShellCustomer() {
+  const [searchParams] = useSearchParams()
+  const rawSlide = searchParams.get('slide')
+  const activeNavKey: CustomerNavSlide =
+    rawSlide === 'map' ? 'map' : rawSlide === 'packages' ? 'packages' : 'home'
+
   return (
     <div
-      className="min-h-screen flex flex-col"
+      className="flex min-h-screen flex-col"
       style={{
         backgroundColor: 'var(--color-surface-canvas)',
         color: 'var(--color-ink-primary)',
       }}
     >
       <header
-        className="sticky top-0 z-30 border-b backdrop-blur-sm"
+        className="sticky top-0 z-30 h-[72px] shrink-0 border-b backdrop-blur-sm"
         style={{
-          backgroundColor: 'rgba(255, 255, 255, 0.94)',
+          backgroundColor: 'rgba(255, 255, 255, 0.96)',
           borderColor: 'var(--color-border-subtle)',
         }}
       >
-        <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-2.5 sm:h-16 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-0">
-          <div className="flex items-center justify-between gap-2">
-            <Link to="/" className="flex items-center gap-2.5 group min-w-0">
-              <span
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-sm font-semibold tracking-wide"
-                style={{
-                  backgroundColor: 'var(--color-brand-primary)',
-                  color: '#FFFFFF',
-                  fontFamily: 'var(--font-display)',
-                }}
-              >
-                Z
-              </span>
-              <div className="leading-tight min-w-0">
-                <span
-                  className="block truncate text-base sm:text-lg font-medium tracking-tight"
-                  style={{
-                    fontFamily: 'var(--font-display)',
-                    color: 'var(--color-brand-primary)',
-                  }}
-                >
-                  Memorial Home Zion
-                </span>
-                <span
-                  className="block truncate text-[10px] sm:text-[11px] uppercase tracking-[0.14em]"
-                  style={{ color: 'var(--color-ink-secondary)' }}
-                >
-                  Botanical Memorial Park
-                </span>
-              </div>
-            </Link>
-
-            <Link
-              to="/staff"
-              className="sm:hidden inline-flex shrink-0 items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors"
+        <div className="mx-auto flex h-full max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-8 lg:px-20">
+          {/* Left: Botanical Logo/Mark + Title */}
+          <Link to="/?slide=home" className="flex items-center gap-2.5 min-w-0 group">
+            <span
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border"
               style={{
+                backgroundColor: 'var(--color-surface-subtle)',
                 borderColor: 'var(--color-border-subtle)',
-                color: 'var(--color-ink-secondary)',
-                backgroundColor: 'var(--color-surface-card)',
+              }}
+              aria-hidden="true"
+            >
+              <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none">
+                <path
+                  d="M19 5c-5.5.5-9.5 3.5-11.5 9.5C11.5 14 15.5 11.5 19 5Z"
+                  fill="#2E5E4E"
+                />
+                <path
+                  d="M7.5 14.5C6.5 17 5 19 5 19"
+                  stroke="#C5A059"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                />
+                <circle cx="15.5" cy="8.5" r="2" fill="#C5A059" />
+              </svg>
+            </span>
+            <span
+              className="truncate text-base sm:text-[19px] font-semibold tracking-tight"
+              style={{
+                fontFamily: 'var(--font-display)',
+                color: 'var(--color-ink-primary)',
               }}
             >
-              <Shield className="h-3.5 w-3.5" style={{ color: 'var(--color-brand-accent)' }} />
-              <span>Staff</span>
-            </Link>
-          </div>
+              Memorial Home Zion
+            </span>
+          </Link>
 
+          {/* Center: Strictly 3 links (Home, Interactive Map, Packages) */}
           <nav
-            className="flex items-center justify-between sm:justify-end gap-1 sm:gap-2"
+            className="flex items-center gap-4 sm:gap-8"
             aria-label="Customer Navigation"
           >
-            {CUSTOMER_NAV_ITEMS.map(({ to, label, shortLabel, icon: Icon, end }) => (
-              <NavLink
-                key={to}
-                to={to}
-                end={end}
-                className="flex flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 sm:px-3 sm:py-2 text-xs sm:text-sm font-medium transition-colors"
-                style={({ isActive }) => ({
-                  backgroundColor: isActive ? 'var(--color-surface-subtle)' : 'transparent',
-                  color: isActive ? 'var(--color-brand-primary)' : 'var(--color-ink-secondary)',
-                })}
-              >
-                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span className="sm:hidden">{shortLabel}</span>
-                <span className="hidden sm:inline">{label}</span>
-              </NavLink>
-            ))}
-
-            <Link
-              to="/staff"
-              className="hidden sm:inline-flex ml-2 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors"
-              style={{
-                borderColor: 'var(--color-border-subtle)',
-                color: 'var(--color-ink-secondary)',
-                backgroundColor: 'var(--color-surface-card)',
-              }}
-            >
-              <Shield className="h-3.5 w-3.5" style={{ color: 'var(--color-brand-accent)' }} />
-              <span>Staff</span>
-            </Link>
+            {NAV_ITEMS.map(({ key, label, to }) => {
+              const isActive = activeNavKey === key
+              return (
+                <Link
+                  key={key}
+                  to={to}
+                  aria-current={isActive ? 'page' : undefined}
+                  className="relative py-2 text-xs sm:text-sm transition-colors whitespace-nowrap"
+                  style={{
+                    fontWeight: isActive ? 600 : 500,
+                    color: isActive
+                      ? 'var(--color-brand-primary)'
+                      : 'var(--color-ink-secondary)',
+                  }}
+                >
+                  {label}
+                  {isActive && (
+                    <span
+                      className="absolute inset-x-1 -bottom-0.5 h-[2px] rounded-full"
+                      style={{ backgroundColor: 'var(--color-brand-accent)' }}
+                      aria-hidden="true"
+                    />
+                  )}
+                </Link>
+              )
+            })}
           </nav>
+
+          {/* Right: Staff Portal Link */}
+          <Link
+            to="/staff/login"
+            className="inline-flex shrink-0 items-center gap-1 rounded-lg border px-2.5 py-1.5 sm:px-3 sm:py-1.5 text-xs sm:text-[13px] font-medium transition-colors hover:bg-[#E6EFEA]/60"
+            style={{
+              borderColor: 'var(--color-border-subtle)',
+              color: 'var(--color-ink-secondary)',
+              backgroundColor: 'var(--color-surface-card)',
+            }}
+          >
+            <span>Staff Portal</span>
+            <ArrowRight className="h-3.5 w-3.5 hidden sm:inline" aria-hidden="true" />
+          </Link>
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-3 pb-6 sm:px-6 sm:pt-4">
+      <main className="w-full flex-1 overflow-hidden">
         <Outlet />
       </main>
     </div>
