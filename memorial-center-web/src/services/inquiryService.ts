@@ -16,9 +16,16 @@ export const inquiryService = {
   async create(data: CreateInquiryInput): Promise<Inquiry> {
     await simulateLatency()
     const inquiries = readStorage<Inquiry[]>(STORAGE_KEYS.inquiries)
+    const prefix = data.type === 'Hold Request' ? 'HR' : 'IQ'
+    const year = new Date().getFullYear()
+    const sequence = String(inquiries.length + 1).padStart(5, '0')
+    const id = `${prefix}-${year}-${sequence}`
+    const uniqueId = inquiries.some((inq) => inq.id === id)
+      ? generateId(`${prefix.toLowerCase()}-${year}`)
+      : id
     const created: Inquiry = {
       ...data,
-      id: generateId('inq'),
+      id: uniqueId,
       status: 'Pending',
       createdAt: new Date().toISOString(),
     }

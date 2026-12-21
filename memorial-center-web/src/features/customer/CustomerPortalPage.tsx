@@ -55,6 +55,10 @@ function lotTypeToUrlParam(lotType: 'All' | LotType): string | null {
 export function CustomerPortalPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const [focusSearchNonce, setFocusSearchNonce] = useState(0)
+  const [quickLocatorQuery, setQuickLocatorQuery] = useState<{
+    query: string
+    nonce: number
+  }>({ query: '', nonce: 0 })
   const [localFilters, setLocalFilters] = useState<Omit<MapFilters, 'type'>>({
     search: DEFAULT_MAP_FILTERS.search,
     status: DEFAULT_MAP_FILTERS.status,
@@ -138,8 +142,8 @@ export function CustomerPortalPage() {
   const reducedMotion = prefersReducedMotion()
 
   return (
-    <div className="relative h-[calc(100vh-72px)] min-h-[540px] w-full overflow-hidden">
-      {/* Horizontal 4-Slide Viewport Track (no wheel/drag swipe bindings so Leaflet/MapLibre pan/zoom stays isolated) */}
+    <div className="relative h-[calc(100vh-60px)] md:h-[calc(100vh-72px)] min-h-[540px] w-full overflow-hidden">
+      {/* Horizontal 4-Slide Viewport Track (no wheel/drag swipe bindings so MapLibre pan/zoom stays isolated) */}
       <div
         className={`flex h-full w-[400vw] ${
           reducedMotion ? '' : 'transition-transform duration-500 ease-out'
@@ -157,7 +161,13 @@ export function CustomerPortalPage() {
                 next.set('tab', 'browse')
               })
             }
-            onLocateLovedOne={() => {
+            onLocateLovedOne={(initialQuery) => {
+              if (initialQuery && initialQuery.trim()) {
+                setQuickLocatorQuery((prev) => ({
+                  query: initialQuery.trim(),
+                  nonce: prev.nonce + 1,
+                }))
+              }
               setFocusSearchNonce((n) => n + 1)
               goToSlide('map', (next) => {
                 next.set('tab', 'locator')
@@ -176,6 +186,7 @@ export function CustomerPortalPage() {
             highlightedLotId={highlightedLotId}
             filters={filters}
             focusSearchNonce={focusSearchNonce}
+            quickLocatorQuery={quickLocatorQuery}
             onChangeTab={(tab) =>
               updateParams((next) => {
                 next.set('slide', 'map')
@@ -221,6 +232,7 @@ export function CustomerPortalPage() {
                 next.set('lot', lotId)
               })
             }
+            onGoToPackages={() => goToSlide('packages')}
             onFiltersChange={handleFiltersChange}
             onResetFilters={handleResetFilters}
           />
@@ -261,11 +273,12 @@ export function CustomerPortalPage() {
         disabled={activeIndex === 0}
         onClick={() => activeIndex > 0 && goToSlide(SLIDES[activeIndex - 1].key)}
         aria-label="Previous slide"
-        className="hidden lg:flex absolute left-4 top-1/2 -translate-y-1/2 z-[430] h-10 w-10 items-center justify-center rounded-full border shadow-md backdrop-blur-sm transition-opacity disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
+        className="hidden lg:flex absolute left-4 top-1/2 -translate-y-1/2 z-[430] h-10 w-10 items-center justify-center rounded-full border backdrop-blur-sm transition-opacity disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
         style={{
-          backgroundColor: 'rgba(255, 255, 255, 0.94)',
+          backgroundColor: 'var(--color-surface-card)',
           borderColor: 'var(--color-border-subtle)',
           color: 'var(--color-ink-primary)',
+          boxShadow: 'var(--shadow-popover)',
         }}
       >
         <ChevronLeft className="h-5 w-5" aria-hidden="true" />
@@ -278,11 +291,12 @@ export function CustomerPortalPage() {
           activeIndex < SLIDES.length - 1 && goToSlide(SLIDES[activeIndex + 1].key)
         }
         aria-label="Next slide"
-        className="hidden lg:flex absolute right-4 top-1/2 -translate-y-1/2 z-[430] h-10 w-10 items-center justify-center rounded-full border shadow-md backdrop-blur-sm transition-opacity disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
+        className="hidden lg:flex absolute right-4 top-1/2 -translate-y-1/2 z-[430] h-10 w-10 items-center justify-center rounded-full border backdrop-blur-sm transition-opacity disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
         style={{
-          backgroundColor: 'rgba(255, 255, 255, 0.94)',
+          backgroundColor: 'var(--color-surface-card)',
           borderColor: 'var(--color-border-subtle)',
           color: 'var(--color-ink-primary)',
+          boxShadow: 'var(--shadow-popover)',
         }}
       >
         <ChevronRight className="h-5 w-5" aria-hidden="true" />
@@ -291,7 +305,7 @@ export function CustomerPortalPage() {
       {/* Bottom Pagination Rail (lifts cleanly above Footer on Slide 4) */}
       <nav
         aria-label="Customer portal slide pagination"
-        className={`absolute left-1/2 -translate-x-1/2 z-[430] flex items-center gap-1 sm:gap-1.5 rounded-full border px-2 py-1.5 shadow-md backdrop-blur-sm transition-all ${
+        className={`absolute left-1/2 -translate-x-1/2 z-[430] flex items-center gap-1 sm:gap-1.5 rounded-full border px-2 py-1.5 backdrop-blur-sm transition-all ${
           activeSlide === 'visit'
             ? 'bottom-[152px] sm:bottom-[140px]'
             : activeSlide === 'map'
@@ -299,8 +313,9 @@ export function CustomerPortalPage() {
               : 'bottom-3 sm:bottom-4'
         }`}
         style={{
-          backgroundColor: 'rgba(255, 255, 255, 0.94)',
+          backgroundColor: 'var(--color-surface-card)',
           borderColor: 'var(--color-border-subtle)',
+          boxShadow: 'var(--shadow-popover)',
         }}
       >
         {SLIDES.map((s) => {
@@ -314,7 +329,7 @@ export function CustomerPortalPage() {
               className="rounded-full px-2.5 sm:px-3 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer"
               style={{
                 backgroundColor: isCurrent ? 'var(--color-brand-primary)' : 'transparent',
-                color: isCurrent ? '#FFFFFF' : 'var(--color-ink-secondary)',
+                color: isCurrent ? 'var(--color-ink-inverse)' : 'var(--color-ink-secondary)',
               }}
             >
               {s.label}

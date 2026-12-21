@@ -1,5 +1,7 @@
-import { ArrowRight, Bell, ChevronDown, Menu } from 'lucide-react'
+import { ArrowRight, Bell, ChevronDown, Menu, X } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { Link, Outlet, useSearchParams } from 'react-router-dom'
+import { useAuth } from '../features/auth/authContext'
 
 type CustomerNavSlide = 'home' | 'map' | 'packages'
 
@@ -9,8 +11,19 @@ const NAV_ITEMS: ReadonlyArray<{
   to: string
 }> = [
   { key: 'home', label: 'Home', to: '/?slide=home' },
-  { key: 'map', label: 'Interactive Map', to: '/?slide=map' },
+  { key: 'map', label: 'Interactive Map', to: '/?slide=map&tab=browse' },
   { key: 'packages', label: 'Packages', to: '/?slide=packages' },
+]
+
+const PHONE_MENU_ITEMS: ReadonlyArray<{
+  label: string
+  to: string
+}> = [
+  { label: 'Home', to: '/?slide=home' },
+  { label: 'Interactive Map', to: '/?slide=map&tab=browse' },
+  { label: 'Find a loved one', to: '/?slide=map&tab=locator' },
+  { label: 'Packages', to: '/?slide=packages' },
+  { label: 'Visit us', to: '/?slide=visit' },
 ]
 
 function BrandLogoMark() {
@@ -43,12 +56,14 @@ function BrandLogoMark() {
 export interface CustomerTopNavProps {
   activeKey: CustomerNavSlide
   staffLinkTo?: string
+  rightLabel?: string
   className?: string
 }
 
 export function CustomerTopNav({
   activeKey,
   staffLinkTo = '/login',
+  rightLabel = 'Staff Portal',
   className = '',
 }: CustomerTopNavProps) {
   return (
@@ -111,7 +126,7 @@ export function CustomerTopNav({
             backgroundColor: 'var(--color-surface-card)',
           }}
         >
-          <span>Staff Portal</span>
+          <span>{rightLabel}</span>
           <ArrowRight className="h-3.5 w-3.5 hidden sm:inline" aria-hidden="true" />
         </Link>
       </div>
@@ -167,7 +182,7 @@ export function CustomerAccountHeader({
             Home
           </Link>
           <Link
-            to="/?slide=map"
+            to="/?slide=map&tab=browse"
             aria-current={activeKey === 'map' ? 'page' : undefined}
             className="relative py-2 text-label-m whitespace-nowrap"
             style={{
@@ -257,12 +272,14 @@ export function CustomerAccountHeader({
 
 export interface PhoneTopBarProps {
   title?: string
+  menuOpen?: boolean
   onMenuClick?: () => void
   className?: string
 }
 
 export function PhoneTopBar({
   title = 'Memorial Home Zion',
+  menuOpen = false,
   onMenuClick,
   className = '',
 }: PhoneTopBarProps) {
@@ -287,7 +304,8 @@ export function PhoneTopBar({
       <button
         type="button"
         onClick={onMenuClick}
-        aria-label="Open navigation menu"
+        aria-expanded={menuOpen}
+        aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
         className="flex h-10 w-10 items-center justify-center rounded-[var(--radius-md)] border transition-colors hover:bg-[var(--color-surface-subtle)] cursor-pointer"
         style={{
           borderColor: 'var(--color-border-subtle)',
@@ -295,7 +313,11 @@ export function PhoneTopBar({
           backgroundColor: 'var(--color-surface-card)',
         }}
       >
-        <Menu className="h-5 w-5" aria-hidden="true" />
+        {menuOpen ? (
+          <X className="h-5 w-5" aria-hidden="true" />
+        ) : (
+          <Menu className="h-5 w-5" aria-hidden="true" />
+        )}
       </button>
     </header>
   )
@@ -303,9 +325,25 @@ export function PhoneTopBar({
 
 export function AppShellCustomer() {
   const [searchParams] = useSearchParams()
+  const { user } = useAuth()
+  const [phoneMenuOpen, setPhoneMenuOpen] = useState(false)
+
+  useEffect(() => {
+    if (!phoneMenuOpen) return
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') setPhoneMenuOpen(false)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [phoneMenuOpen])
+
   const rawSlide = searchParams.get('slide')
   const activeNavKey: CustomerNavSlide =
     rawSlide === 'map' ? 'map' : rawSlide === 'packages' ? 'packages' : 'home'
+
+  const isSignedInCustomer = user?.role === 'Customer'
+  const portalTo = isSignedInCustomer ? '/account' : '/login'
+  const portalLabel = isSignedInCustomer ? 'My Account' : 'Staff Portal'
 
   return (
     <div
@@ -315,7 +353,66 @@ export function AppShellCustomer() {
         color: 'var(--color-ink-primary)',
       }}
     >
-      <CustomerTopNav activeKey={activeNavKey} className="sticky top-0 z-30" />
+      <CustomerTopNav
+        activeKey={activeNavKey}
+        staffLinkTo={portalTo}
+        rightLabel={portalLabel}
+        className="hidden md:block sticky top-0 z-30"
+      />
+
+      <div className="md:hidden sticky top-0 z-40">
+        <PhoneTopBar
+          menuOpen={phoneMenuOpen}
+          onMenuClick={() => setPhoneMenuOpen((open) => !open)}
+        />
+
+        {phoneMenuOpen && (
+          <>
+            <div
+              aria-hidden="true"
+              onClick={() => setPhoneMenuOpen(false)}
+              className="fixed inset-0 top-[60px] z-40"
+              style={{ backgroundColor: 'var(--color-surface-overlay)' }}
+            />
+            <nav
+              aria-label="Mobile Navigation"
+              className="absolute inset-x-0 top-[60px] z-50 border-b px-4 py-3 space-y-1"
+              style={{
+                backgroundColor: 'var(--color-surface-card)',
+                borderColor: 'var(--color-border-subtle)',
+                boxShadow: 'var(--shadow-popover)',
+              }}
+            >
+              {PHONE_MENU_ITEMS.map((item) => (
+                <Link
+                  key={item.label}
+                  to={item.to}
+                  onClick={() => setPhoneMenuOpen(false)}
+                  className="flex items-center justify-between rounded-[var(--radius-md)] px-3 py-2.5 text-label-m transition-colors hover:bg-[var(--color-surface-subtle)]"
+                  style={{ color: 'var(--color-ink-primary)' }}
+                >
+                  <span>{item.label}</span>
+                </Link>
+              ))}
+              <div
+                className="my-1 h-px"
+                style={{ backgroundColor: 'var(--color-border-subtle)' }}
+                aria-hidden="true"
+              />
+              <Link
+                to={portalTo}
+                onClick={() => setPhoneMenuOpen(false)}
+                className="flex items-center justify-between rounded-[var(--radius-md)] px-3 py-2.5 text-label-m font-semibold transition-colors hover:bg-[var(--color-surface-subtle)]"
+                style={{ color: 'var(--color-brand-primary)' }}
+              >
+                <span>{portalLabel}</span>
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+            </nav>
+          </>
+        )}
+      </div>
+
       <main className="w-full flex-1 overflow-hidden">
         <Outlet />
       </main>
