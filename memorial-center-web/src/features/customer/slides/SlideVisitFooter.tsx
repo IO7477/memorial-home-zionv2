@@ -1,3 +1,4 @@
+import { BrandMark } from '../../../components/BrandMark'
 import { Clock, Mail, MapPin, Phone, Trees } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Button } from '../../../components/ui/Button'
@@ -203,28 +204,7 @@ export function SlideVisitFooter({ onScheduleVisit }: SlideVisitFooterProps) {
         <div className="mx-auto max-w-[1440px] px-5 py-6 sm:px-10 lg:px-20">
           <div className="flex flex-wrap items-center justify-between gap-4 pb-4">
             <div className="flex items-center gap-3">
-              <span
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-md)] border"
-                style={{
-                  backgroundColor: 'var(--color-sidebar-surface)',
-                  borderColor: 'var(--color-sidebar-active-bg)',
-                }}
-                aria-hidden="true"
-              >
-                <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none">
-                  <path
-                    d="M19 5c-5.5.5-9.5 3.5-11.5 9.5C11.5 14 15.5 11.5 19 5Z"
-                    style={{ fill: 'var(--color-surface-subtle)' }}
-                  />
-                  <path
-                    d="M7.5 14.5C6.5 17 5 19 5 19"
-                    style={{ stroke: 'var(--color-brand-accent)' }}
-                    strokeWidth="1.8"
-                    strokeLinecap="round"
-                  />
-                  <circle cx="15.5" cy="8.5" r="2" style={{ fill: 'var(--color-brand-accent)' }} />
-                </svg>
-              </span>
+              <BrandMark size={36} tone="inverse" />
               <div>
                 <p
                   className="text-base font-semibold leading-tight"

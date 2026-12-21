@@ -36,6 +36,11 @@ import {
   getFirstName,
 } from './dashboardFormat'
 
+function toLocalMonthKey(iso: string): string {
+  const d = new Date(iso)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+}
+
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean)
   if (parts.length === 0) return 'ST'
@@ -120,6 +125,19 @@ export function AdminDashboard() {
       byMethod[p.method] += p.amount
     }
 
+    // This month's money, split the way the office reports it.
+    const monthKey = `${referenceDate.getFullYear()}-${String(referenceDate.getMonth() + 1).padStart(2, '0')}`
+    const monthPayments = payments.filter((p) => toLocalMonthKey(p.createdAt) === monthKey)
+    const byPurpose = { Installments: 0, 'Down payments': 0, 'Full cash purchases': 0 }
+    const monthByMethod = { Cash: 0, 'Bank Transfer': 0, Check: 0 }
+    for (const p of monthPayments) {
+      monthByMethod[p.method] += p.amount
+      if (p.purpose?.startsWith('Installment')) byPurpose.Installments += p.amount
+      else if (p.purpose === 'Down payment') byPurpose['Down payments'] += p.amount
+      else byPurpose['Full cash purchases'] += p.amount
+    }
+    const monthCollected = monthPayments.reduce((sum, p) => sum + p.amount, 0)
+
     return {
       collected,
       paymentCount: payments.length,
@@ -128,8 +146,11 @@ export function AdminDashboard() {
       avgLotValue,
       byMethod,
       payments,
+      monthCollected,
+      byPurpose,
+      monthByMethod,
     }
-  }, [paymentsQuery.data, inquiriesQuery.data, lotsQuery.data])
+  }, [paymentsQuery.data, inquiriesQuery.data, lotsQuery.data, referenceDate])
 
   const attentionItems = useMemo<AttentionItem[]>(() => {
     const items: AttentionItem[] = []
@@ -173,18 +194,19 @@ export function AdminDashboard() {
     }
     const byKey = new Map(months.map((m) => [m.key, m]))
     for (const p of metrics.payments) {
-      const key = p.createdAt.slice(0, 7)
+      const key = toLocalMonthKey(p.createdAt)
       const bucket = byKey.get(key)
       if (bucket) {
         bucket.collected += p.amount
-        bucket.lots += 1
+        // An installment is not a new lot sale; count only full and down payments.
+        if (!p.purpose?.startsWith('Installment')) bucket.lots += 1
       }
     }
     return months
   }, [metrics.payments, referenceDate])
 
   const maxMonthlyLots = Math.max(...monthlySeries.map((m) => m.lots), 1)
-  const methodTotal = Math.max(metrics.collected, 1)
+  const maxMonthlyCollected = Math.max(...monthlySeries.map((m) => m.collected), 0)
 
   const auditEntries = useMemo(() => {
     return [...metrics.payments]
@@ -316,12 +338,43 @@ export function AdminDashboard() {
                 <div className="flex items-center gap-4 text-caption" style={{ color: 'var(--color-ink-secondary)' }}>
                   <span className="inline-flex items-center gap-1.5">
                     <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: 'var(--color-brand-primary)' }} />
-                    Lots recorded
+                    Lots sold
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-0.5 w-4 rounded-full" style={{ backgroundColor: 'var(--color-brand-accent)' }} />
+                    Collections
                   </span>
                 </div>
               </div>
 
-              <div className="flex h-[180px] items-end gap-4 pt-4">
+              <div className="relative flex h-[180px] items-end gap-4 pt-4">
+                {maxMonthlyCollected > 0 && (
+                  <div className="pointer-events-none absolute inset-x-0 bottom-[26px] h-[130px]" aria-hidden="true">
+                    <svg className="h-full w-full overflow-visible" viewBox="0 0 600 130" preserveAspectRatio="none">
+                      <polyline
+                        fill="none"
+                        stroke="var(--color-brand-accent)"
+                        strokeWidth="2"
+                        vectorEffect="non-scaling-stroke"
+                        points={monthlySeries
+                          .map((m, i) => `${((i + 0.5) / monthlySeries.length) * 600},${130 - (m.collected / maxMonthlyCollected) * 118}`)
+                          .join(' ')}
+                      />
+                    </svg>
+                    {monthlySeries.map((m, i) => (
+                      <span
+                        key={m.key}
+                        className="absolute h-2 w-2 -translate-x-1/2 translate-y-1/2 rounded-full border-2 bg-[var(--color-surface-card)]"
+                        style={{
+                          left: `${((i + 0.5) / monthlySeries.length) * 100}%`,
+                          bottom: `${(m.collected / maxMonthlyCollected) * (118 / 130) * 100}%`,
+                          borderColor: 'var(--color-brand-accent)',
+                        }}
+                        title={`${m.label}: ${formatPhpCompact(m.collected)} collected`}
+                      />
+                    ))}
+                  </div>
+                )}
                 {monthlySeries.map((point) => {
                   const pct = metrics.payments.length > 0 ? Math.max(8, (point.lots / maxMonthlyLots) * 100) : 6
                   return (
@@ -339,7 +392,7 @@ export function AdminDashboard() {
                                 ? 'var(--color-brand-primary)'
                                 : 'var(--color-surface-subtle)',
                           }}
-                          title={`${point.label}: ${formatPhpCompact(point.collected)} (${point.lots} receipts)`}
+                          title={`${point.label}: ${formatPhpCompact(point.collected)} · ${point.lots} lots sold`}
                         />
                       </div>
                       <span className="text-caption font-medium" style={{ color: 'var(--color-ink-secondary)' }}>
@@ -395,19 +448,20 @@ export function AdminDashboard() {
                   Where the money came from
                 </h2>
                 <p className="text-caption" style={{ color: 'var(--color-ink-secondary)' }}>
-                  {formatPhpCompact(metrics.collected)} recorded by method
+                  {referenceDate.toLocaleDateString('en-PH', { month: 'long' })} ·{' '}
+                  {formatPhpCompact(metrics.monthCollected)} collected
                 </p>
               </div>
 
-              <div className="space-y-4">
+              <div className="space-y-3.5">
                 {(
                   [
-                    { label: 'Cash', amount: metrics.byMethod.Cash, color: 'var(--color-brand-primary)' },
-                    { label: 'Bank Transfer', amount: metrics.byMethod['Bank Transfer'], color: 'var(--color-lot-sold)' },
-                    { label: 'Check', amount: metrics.byMethod.Check, color: 'var(--color-brand-accent)' },
+                    { label: 'Instalments', amount: metrics.byPurpose.Installments, color: 'var(--color-brand-primary)' },
+                    { label: 'Down payments', amount: metrics.byPurpose['Down payments'], color: 'var(--color-brand-primary)' },
+                    { label: 'Full cash purchases', amount: metrics.byPurpose['Full cash purchases'], color: 'var(--color-lot-available)' },
                   ] as const
                 ).map((item) => {
-                  const pct = metrics.collected > 0 ? Math.round((item.amount / methodTotal) * 100) : 0
+                  const pct = metrics.monthCollected > 0 ? Math.round((item.amount / metrics.monthCollected) * 100) : 0
                   return (
                     <div key={item.label} className="space-y-1.5">
                       <div className="flex items-center justify-between text-body-s">
@@ -416,18 +470,49 @@ export function AdminDashboard() {
                           {formatPhpCompact(item.amount)}
                         </span>
                       </div>
-                      <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--color-surface-subtle)]">
-                        <div
-                          className="h-full rounded-full"
-                          style={{ width: `${pct}%`, backgroundColor: item.color }}
-                        />
+                      <div
+                        className="h-2 w-full overflow-hidden rounded-full bg-[var(--color-surface-subtle)]"
+                        role="img"
+                        aria-label={`${item.label}: ${pct}% of this month`}
+                      >
+                        <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: item.color }} />
                       </div>
-                      <p className="text-caption" style={{ color: 'var(--color-ink-secondary)' }}>
-                        {pct}% of total
-                      </p>
                     </div>
                   )
                 })}
+              </div>
+
+              <div className="space-y-2 border-t pt-4" style={{ borderColor: 'var(--color-border-subtle)' }}>
+                <p className="text-label-m" style={{ color: 'var(--color-ink-primary)' }}>
+                  By payment method
+                </p>
+                {(() => {
+                  const methods = [
+                    { label: 'Cash', amount: metrics.monthByMethod.Cash, color: 'var(--color-brand-primary)' },
+                    { label: 'Bank transfer', amount: metrics.monthByMethod['Bank Transfer'], color: 'var(--color-lot-sold)' },
+                    { label: 'Check', amount: metrics.monthByMethod.Check, color: 'var(--color-brand-accent)' },
+                  ]
+                  const total = Math.max(metrics.monthCollected, 1)
+                  return (
+                    <>
+                      <div className="flex h-2 w-full gap-0.5 overflow-hidden rounded-full bg-[var(--color-surface-subtle)]">
+                        {methods.map((m) =>
+                          m.amount > 0 ? (
+                            <div key={m.label} style={{ width: `${(m.amount / total) * 100}%`, backgroundColor: m.color }} />
+                          ) : null,
+                        )}
+                      </div>
+                      <div className="flex flex-wrap gap-x-3 gap-y-1 text-caption" style={{ color: 'var(--color-ink-secondary)' }}>
+                        {methods.map((m) => (
+                          <span key={m.label} className="inline-flex items-center gap-1.5">
+                            <span className="h-2 w-2 rounded-full" style={{ backgroundColor: m.color }} />
+                            {m.label} {metrics.monthCollected > 0 ? Math.round((m.amount / total) * 100) : 0}%
+                          </span>
+                        ))}
+                      </div>
+                    </>
+                  )
+                })()}
               </div>
             </section>
           </div>

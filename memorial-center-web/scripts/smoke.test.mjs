@@ -30,6 +30,7 @@ async function loadBundledAppModules() {
       SEED_DECEASED,
       SEED_INQUIRIES,
       SEED_LOTS,
+      SEED_LOT_OVERRIDES,
       SEED_PAYMENTS,
       MOCK_DEFAULT_PASSWORD,
     } from ${JSON.stringify(path.join(srcDir, 'data/seed.ts'))};
@@ -256,7 +257,7 @@ const SHEET_COUNTS = JSON.parse(
   readFileSync(path.resolve(__dirname, 'sheets/sheet-counts.json'), 'utf8'),
 )
 
-test('resetDemoData restores all 17 sheet sections with their sheet lot counts and empty records', async () => {
+test('resetDemoData restores the 17 sheet sections, their sheet lot counts, and the demo activity', async () => {
   await app.resetDemoData()
   const sections = await app.sectionService.getAll()
   const lots = await app.lotService.getAll()
@@ -266,14 +267,17 @@ test('resetDemoData restores all 17 sheet sections with their sheet lot counts a
 
   assert.equal(sections.length, 17)
   assert.equal(sections.every((s) => s.isDigitized), true)
+
+  // The sheet baseline (before demo activity) matches the 2026 inventory sheets exactly.
   let expectedTotal = 0
   for (const [sectionId, expected] of Object.entries(SHEET_COUNTS.sections)) {
-    const sectionLots = await app.lotService.getBySection(sectionId)
-    assert.equal(sectionLots.length, expected.lots, `${sectionId} lot count`)
-    assert.equal(new Set(sectionLots.map((l) => l.blockCode)).size, expected.blocks, `${sectionId} block count`)
-    assert.equal(sectionLots.filter((l) => l.status === 'Sold').length, expected.sold, `${sectionId} sold lots`)
+    const sheetLots = app.SEED_LOTS.filter((l) => l.sectionId === sectionId)
+    assert.equal(sheetLots.length, expected.lots, `${sectionId} lot count`)
+    assert.equal(new Set(sheetLots.map((l) => l.blockCode)).size, expected.blocks, `${sectionId} block count`)
+    assert.equal(sheetLots.filter((l) => l.status === 'Sold').length, expected.sold, `${sectionId} sold lots`)
     expectedTotal += expected.lots
   }
+  assert.equal(app.SEED_LOTS.length, expectedTotal)
   assert.equal(lots.length, expectedTotal)
   assert.equal(new Set(lots.map((l) => l.id)).size, lots.length, 'lot ids are unique')
 
@@ -288,14 +292,34 @@ test('resetDemoData restores all 17 sheet sections with their sheet lot counts a
     true,
   )
   assert.equal(
-    lots
-      .filter((lot) => !lot.hasTree)
-      .every((lot) => lot.status === 'Available' || lot.status === 'Sold'),
+    app.SEED_LOTS.filter((lot) => !lot.hasTree).every((lot) => lot.status === 'Available' || lot.status === 'Sold'),
     true,
   )
-  assert.equal(deceased.length, 0)
-  assert.equal(inquiries.length, 0)
-  assert.equal(payments.length, 0)
+
+  // Demo activity: the records the staff screens show, consistent with lot statuses.
+  assert.equal(inquiries.length, 41)
+  assert.ok(payments.length > 100, 'receipts for the last six months')
+  assert.ok(deceased.length > 100, 'interment records')
+  const lotById = new Map(lots.map((l) => [l.id, l]))
+  const sheetById = new Map(app.SEED_LOTS.map((l) => [l.id, l]))
+  for (const d of deceased) assert.equal(lotById.get(d.lotId)?.status, 'Occupied', `${d.lotCode} occupied`)
+  for (const i of inquiries.filter(
+    (i) => i.type === 'Hold Request' && (i.status === 'Pending' || i.status === 'Approved - Awaiting Payment'),
+  )) {
+    assert.equal(lotById.get(i.lotId)?.status, 'Reserved', `${i.lotCode} reserved by ${i.id}`)
+  }
+  for (const p of payments) {
+    const status = lotById.get(p.lotId)?.status
+    assert.ok(status === 'Sold' || status === 'Occupied', `${p.receiptNumber} is on a sold lot`)
+  }
+  // Overrides never touch tree lots or lots the sheets mark Not for Sale.
+  for (const id of Object.keys(app.SEED_LOT_OVERRIDES)) {
+    assert.notEqual(sheetById.get(id)?.status, 'Not for Sale', `${id} override on a not-for-sale lot`)
+  }
+  assert.equal(new Set(payments.map((p) => p.receiptNumber)).size, payments.length, 'receipt numbers are unique')
+  const maria = inquiries.find((i) => i.id === 'HR-2026-00418')
+  assert.equal(maria?.status, 'Approved - Awaiting Payment')
+  assert.equal(maria?.customerName, 'Maria Clara Santos')
 })
 
 test('block numbering follows the 2026 sheets (inventory decisions applied)', async () => {

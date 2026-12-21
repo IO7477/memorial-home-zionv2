@@ -124,7 +124,12 @@ Source of truth: `memorial-center-web/src/types/schemas.ts`.
 | `method` | `PaymentMethod` | `'Cash' \| 'Bank Transfer' \| 'Check'` |
 | `receiptNumber` | `string` | e.g., `MHZ-2026-0001` |
 | `recordedBy` | `string` | Staff user name / ID |
+| `customerName` | `string?` | Payer shown on the receipt (optional) |
+| `purpose` | `string?` | `"Full payment"`, `"Down payment"` or `"Installment N"` (optional). Dashboards count only full and down payments as lot sales. |
 | `createdAt` | `string` | ISO 8601 timestamp |
+
+### `InstallmentAccount`
+One monthly plan as the cashier sees it: `lotId`, `lotCode`, `customerName`, `monthlyAmount`, `termMonths`, `paidCount`, `overdueCount`, `overdueAmount`, `daysOverdue`, `nextDueDate` (`YYYY-MM-DD`, first unpaid due date). The mock derives it from receipts; the backend should return it from its plan table.
 
 ### `ServicePackage`
 | Field | Type | Notes |
@@ -203,7 +208,8 @@ Base path suggestion: `/api/v1`. All responses return JSON; errors return `{ "me
 | Service Method | HTTP & Path | Request | Response | Auth / Roles |
 |---|---|---|---|---|
 | `paymentService.getAll()` | `GET /api/v1/payments` | — | `PaymentRecord[]` | `Admin`, `Manager`, `Cashier` |
-| `paymentService.recordPayment(data)` | `POST /api/v1/payments` | `{ inquiryId, lotId, lotCode, amount, method, receiptNumber?, recordedBy }` | Created `PaymentRecord` (`201`) | `Admin`, `Manager`, `Cashier` |
+| `paymentService.recordPayment(data)` | `POST /api/v1/payments` | `{ inquiryId, lotId, lotCode, amount, method, receiptNumber?, recordedBy, customerName?, purpose? }` | Created `PaymentRecord` (`201`) | `Admin`, `Manager`, `Cashier` |
+| `paymentService.getInstallmentAccounts(asOf?)` | `GET /api/v1/installment-accounts?asOf=YYYY-MM-DD` | — | `InstallmentAccount[]`, most overdue first | `Admin`, `Manager`, `Cashier` |
 
 **Transactional Rule**: `POST /api/v1/payments` MUST atomically insert the `PaymentRecord`, set `Inquiry.status = 'Completed'`, and set `Lot.status = 'Sold'`.
 

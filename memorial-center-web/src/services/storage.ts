@@ -2,6 +2,7 @@ import { SEED_SECTIONS } from '../data/sections'
 import {
   SEED_DECEASED,
   SEED_INQUIRIES,
+  SEED_LOT_OVERRIDES,
   SEED_LOTS,
   SEED_PAYMENTS,
   SEED_SERVICE_PACKAGES,
@@ -22,10 +23,10 @@ import type {
 
 export const STORAGE_KEYS = {
   sections: 'mhz_v16_sections',
-  lots: 'mhz_v11_lots',
-  deceased: 'mhz_v9_deceased',
-  inquiries: 'mhz_v9_inquiries',
-  payments: 'mhz_v9_payments',
+  lots: 'mhz_v12_lots',
+  deceased: 'mhz_v10_deceased',
+  inquiries: 'mhz_v10_inquiries',
+  payments: 'mhz_v10_payments',
   packages: 'mhz_v9_packages',
   currentUser: 'mhz_v12_current_user',
   authState: 'mhz_v12_auth_state',
@@ -331,7 +332,7 @@ function computeLotOverrides(lots: Lot[]): Record<string, LotOverride> {
 
 function getInitialSerializedForKey(key: StorageKey): string {
   if (key === STORAGE_KEYS.lots) {
-    return '{}'
+    return JSON.stringify(SEED_LOT_OVERRIDES)
   }
   return JSON.stringify(getSeedForKey(key))
 }
@@ -384,7 +385,7 @@ export function readStorage<T>(key: StorageKey): T {
     : (memoryStore.get(key) ?? null)
 
   if (key === STORAGE_KEYS.lots) {
-    let overrides: Record<string, LotOverride> = {}
+    let overrides: Record<string, LotOverride> = { ...SEED_LOT_OVERRIDES }
     if (raw !== null) {
       try {
         const parsed = JSON.parse(raw) as unknown

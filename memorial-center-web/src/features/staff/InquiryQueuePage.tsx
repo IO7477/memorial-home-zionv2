@@ -82,11 +82,15 @@ export function InquiryQueuePage() {
         title:
           updated.status === 'Approved - Awaiting Payment'
             ? 'Hold approved'
-            : 'Hold released',
+            : updated.status === 'Completed'
+              ? 'Inquiry answered'
+              : 'Hold released',
         description:
           updated.status === 'Approved - Awaiting Payment'
             ? `${updated.lotCode} moved to Approved - Awaiting Payment.`
-            : `${updated.lotCode} returned to Available on the park map.`,
+            : updated.status === 'Completed'
+              ? `${updated.customerName}’s inquiry is marked Completed.`
+              : `${updated.lotCode} returned to Available on the park map.`,
       })
     },
     onError: () => {
@@ -175,9 +179,26 @@ export function InquiryQueuePage() {
           header: 'Actions',
           cell: (info) => {
             const row = info.row.original
-            const canApprove = row.status === 'Pending'
+            // Only 7-day holds reserve a lot, so only holds can be approved or released.
+            // A plain inquiry is closed once a Sales Agent has answered it.
+            const isHold = row.type === 'Hold Request'
+            const canApprove = isHold && row.status === 'Pending'
             const canRelease =
-              row.status === 'Pending' || row.status === 'Approved - Awaiting Payment'
+              isHold && (row.status === 'Pending' || row.status === 'Approved - Awaiting Payment')
+
+            if (!isHold && row.status === 'Pending') {
+              return (
+                <Button
+                  size="sm"
+                  kind="secondary"
+                  leftIcon={<Check className="h-3.5 w-3.5" aria-hidden="true" />}
+                  loading={statusMutation.isPending && statusMutation.variables.id === row.id}
+                  onClick={() => statusMutation.mutate({ id: row.id, status: 'Completed' })}
+                >
+                  Mark answered
+                </Button>
+              )
+            }
 
             if (!canApprove && !canRelease) {
               return (
@@ -225,7 +246,7 @@ export function InquiryQueuePage() {
           },
         }),
       ]),
-    [],
+    [statusMutation],
   )
 
   const hasFilters = statusFilter !== 'All' || typeFilter !== 'All'

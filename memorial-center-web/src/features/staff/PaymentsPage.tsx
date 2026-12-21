@@ -96,6 +96,8 @@ function RecordPaymentModalForm({
         method: values.method,
         receiptNumber: values.receiptNumber,
         recordedBy,
+        customerName: inquiry.customerName,
+        purpose: values.amount >= lotPrice ? 'Full payment' : 'Down payment',
       }),
     onSuccess: async (created) => {
       await Promise.all([
@@ -212,6 +214,8 @@ export function PaymentsPage() {
   const { toast } = useToast()
   const [selectedInquiry, setSelectedInquiry] = useState<Inquiry | null>(null)
   const [methodFilter, setMethodFilter] = useState<'All' | PaymentMethod>('All')
+  const [periodFilter, setPeriodFilter] = useState<'All' | 'Month'>('Month')
+  const [referenceDate] = useState(() => new Date())
 
   const inquiriesQuery = useQuery({
     queryKey: ['inquiries'],
@@ -247,12 +251,24 @@ export function PaymentsPage() {
   )
 
   const filteredPayments = useMemo(() => {
-    const sorted = [...payments].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-    if (methodFilter === 'All') return sorted
-    return sorted.filter((p) => p.method === methodFilter)
-  }, [payments, methodFilter])
+    const now = referenceDate
+    return [...payments]
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .filter((p) => methodFilter === 'All' || p.method === methodFilter)
+      .filter((p) => {
+        if (periodFilter === 'All') return true
+        const d = new Date(p.createdAt)
+        return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth()
+      })
+  }, [payments, methodFilter, periodFilter, referenceDate])
 
-  const nextReceiptNumber = `OR-${String(4829 + payments.length).padStart(7, '0')}`
+  const nextReceiptNumber = useMemo(() => {
+    const highest = payments.reduce((max, p) => {
+      const n = Number(/^OR-(\d+)$/.exec(p.receiptNumber)?.[1] ?? 0)
+      return n > max ? n : max
+    }, 4828)
+    return `OR-${String(highest + 1).padStart(7, '0')}`
+  }, [payments])
 
   const columns = useMemo(
     () =>
@@ -269,19 +285,23 @@ export function PaymentsPage() {
             </span>
           ),
         }),
-        columnHelper.accessor('receiptNumber', {
-          header: 'Receipt #',
-          cell: (info) => (
-            <span
-              className="rounded-[var(--radius-sm)] px-2 py-0.5 text-mono-s font-semibold"
-              style={{
-                backgroundColor: 'var(--color-brand-accent-soft)',
-                color: 'var(--color-brand-accent-ink)',
-              }}
-            >
-              {info.getValue()}
-            </span>
-          ),
+        columnHelper.accessor((row) => `${row.customerName ?? ''} ${row.receiptNumber}`, {
+          id: 'customer',
+          header: 'Customer',
+          cell: (info) => {
+            const row = info.row.original
+            return (
+              <div className="min-w-0">
+                <p className="text-body-s font-medium" style={{ color: 'var(--color-ink-primary)' }}>
+                  {row.customerName ?? 'Walk-in payer'}
+                </p>
+                <p className="text-caption" style={{ color: 'var(--color-ink-secondary)' }}>
+                  <span className="text-mono-s">{row.receiptNumber}</span>
+                  {row.purpose ? ` · ${row.purpose}` : ''}
+                </p>
+              </div>
+            )
+          },
         }),
         columnHelper.accessor('lotCode', {
           header: 'Lot Code',
@@ -484,9 +504,13 @@ export function PaymentsPage() {
             isLoading={paymentsQuery.isLoading}
             searchPlaceholder="Search customer, lot or OR no."
             emptyMessage="Payments you record from approved holds and installments will appear here."
-            hasExternalFilters={methodFilter !== 'All'}
-            onClearFilters={() => setMethodFilter('All')}
+            hasExternalFilters={methodFilter !== 'All' || periodFilter !== 'All'}
+            onClearFilters={() => {
+              setMethodFilter('All')
+              setPeriodFilter('All')
+            }}
             filterSlot={
+              <>
               <FilterSelect
                 aria-label="Filter payments by method"
                 value={methodFilter}
@@ -497,6 +521,17 @@ export function PaymentsPage() {
                   ...PAYMENT_METHODS.map((m) => ({ value: m, label: m })),
                 ]}
               />
+              <FilterSelect
+                aria-label="Filter payments by period"
+                value={periodFilter}
+                isActive={periodFilter !== 'All'}
+                onChange={(e) => setPeriodFilter(e.target.value as 'All' | 'Month')}
+                options={[
+                  { value: 'Month', label: 'This month' },
+                  { value: 'All', label: 'All time' },
+                ]}
+              />
+              </>
             }
           />
         </section>

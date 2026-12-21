@@ -8,6 +8,7 @@ import type {
   ServicePackage,
   User,
 } from '../types/schemas'
+import { buildSeedActivity } from './seedActivity'
 import { SEED_SECTIONS } from './sections'
 import { EMERALD_LAWNS_1_BLOCKS } from './sections/emeraldLawns1'
 import { EMERALD_LAWNS_4_BLOCKS } from './sections/emeraldLawns4'
@@ -61,6 +62,12 @@ export const SEED_USERS: User[] = [
     role: 'Cashier',
   },
   {
+    id: 'usr-cashier-02',
+    name: 'Jun Torres',
+    email: 'j.torres@mtzion.ph',
+    role: 'Cashier',
+  },
+  {
     id: 'usr-customer-01',
     name: 'Maria Clara Santos',
     email: 'maria.santos@gmail.com',
@@ -94,11 +101,20 @@ export const SEED_LOTS: Lot[] = SEED_BLOCKS.flatMap((block) =>
   generateLotsFromBlock(block, sectionNamesById.get(block.sectionId) ?? block.sectionId),
 )
 
-export const SEED_DECEASED: DeceasedRecord[] = []
+/**
+ * Demo activity (inquiries, receipts, interments) and the lot status changes it implies.
+ * SEED_LOTS above stays exactly as the 2026 inventory sheets; SEED_LOT_OVERRIDES is applied
+ * on top when the demo data is seeded (see services/storage.ts).
+ */
+const SEED_ACTIVITY = buildSeedActivity(SEED_LOTS)
 
-export const SEED_INQUIRIES: Inquiry[] = []
+export const SEED_DECEASED: DeceasedRecord[] = SEED_ACTIVITY.deceased
 
-export const SEED_PAYMENTS: PaymentRecord[] = []
+export const SEED_INQUIRIES: Inquiry[] = SEED_ACTIVITY.inquiries
+
+export const SEED_PAYMENTS: PaymentRecord[] = SEED_ACTIVITY.payments
+
+export const SEED_LOT_OVERRIDES = SEED_ACTIVITY.lotOverrides
 
 export const SEED_SERVICE_PACKAGES: ServicePackage[] = [
   {

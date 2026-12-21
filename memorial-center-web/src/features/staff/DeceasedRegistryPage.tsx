@@ -194,6 +194,14 @@ function DeceasedModalForm({
   )
 }
 
+
+/** "1941-03-07" → "7 Mar 1941". Parsed as a calendar date so no time zone can shift the day. */
+function formatRecordDate(iso: string): string {
+  const [y, m, d] = iso.split('-').map(Number)
+  if (!y || !m || !d) return iso
+  return new Date(y, m - 1, d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
 export function DeceasedRegistryPage() {
   const { user } = useAuth()
   const { toast } = useToast()
@@ -266,19 +274,19 @@ export function DeceasedRegistryPage() {
         columnHelper.accessor('birthDate', {
           header: 'Birth Date',
           cell: (info) => (
-            <span className="text-mono-s whitespace-nowrap">{info.getValue()}</span>
+            <span className="text-body-s whitespace-nowrap tabular-nums">{formatRecordDate(info.getValue())}</span>
           ),
         }),
         columnHelper.accessor('deathDate', {
           header: 'Death Date',
           cell: (info) => (
-            <span className="text-mono-s whitespace-nowrap">{info.getValue()}</span>
+            <span className="text-body-s whitespace-nowrap tabular-nums">{formatRecordDate(info.getValue())}</span>
           ),
         }),
         columnHelper.accessor('intermentDate', {
           header: 'Interment',
           cell: (info) => (
-            <span className="text-mono-s whitespace-nowrap">{info.getValue()}</span>
+            <span className="text-body-s whitespace-nowrap tabular-nums">{formatRecordDate(info.getValue())}</span>
           ),
         }),
         columnHelper.accessor('section', {

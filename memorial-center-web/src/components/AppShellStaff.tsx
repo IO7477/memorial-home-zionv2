@@ -1,3 +1,4 @@
+import { BrandMark } from './BrandMark'
 import {
   CreditCard,
   ExternalLink,
@@ -131,25 +132,7 @@ export function StaffSidebar({
       }}
     >
       <div className="flex items-center gap-2.5 px-1.5">
-        <span
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-md)]"
-          style={{ backgroundColor: 'var(--color-sidebar-surface)' }}
-          aria-hidden="true"
-        >
-          <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none">
-            <path
-              d="M19 5c-5.5.5-9.5 3.5-11.5 9.5C11.5 14 15.5 11.5 19 5Z"
-              style={{ fill: 'var(--color-ink-inverse)' }}
-            />
-            <path
-              d="M7.5 14.5C6.5 17 5 19 5 19"
-              style={{ stroke: 'var(--color-brand-accent)' }}
-              strokeWidth="1.8"
-              strokeLinecap="round"
-            />
-            <circle cx="15.5" cy="8.5" r="2.2" style={{ fill: 'var(--color-brand-accent)' }} />
-          </svg>
-        </span>
+        <BrandMark size={36} tone="inverse" />
         <div className="min-w-0">
           <span
             className="block text-[17px] leading-tight font-medium"

@@ -30,17 +30,40 @@ import {
   getFirstName,
 } from './dashboardFormat'
 
+function toLocalDateKey(iso: string): string {
+  const d = new Date(iso)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
 export function CashierDashboard() {
   const { user } = useAuth()
   const [search, setSearch] = useState('')
-  const [todayKey] = useState(() => new Date().toISOString().slice(0, 10))
+  const [referenceDate] = useState(() => new Date())
+  const todayKey = toLocalDateKey(referenceDate.toISOString())
 
   const lotsQuery = useQuery({ queryKey: ['lots'], queryFn: () => lotService.getAll() })
   const inquiriesQuery = useQuery({ queryKey: ['inquiries'], queryFn: () => inquiryService.getAll() })
   const paymentsQuery = useQuery({ queryKey: ['payments'], queryFn: () => paymentService.getAll() })
+  const installmentsQuery = useQuery({
+    queryKey: ['payments', 'installment-accounts'],
+    queryFn: () => paymentService.getInstallmentAccounts(referenceDate),
+  })
 
   const isLoading = lotsQuery.isLoading || inquiriesQuery.isLoading || paymentsQuery.isLoading
   const isError = lotsQuery.isError || inquiriesQuery.isError || paymentsQuery.isError
+
+  const installments = useMemo(() => {
+    const accounts = installmentsQuery.data ?? []
+    const overdue = accounts.filter((a) => a.overdueCount > 0)
+    const upcoming = accounts
+      .filter((a) => a.overdueCount === 0 && a.paidCount < a.termMonths)
+      .sort((a, b) => a.nextDueDate.localeCompare(b.nextDueDate))
+    return {
+      overdue,
+      overdueTotal: overdue.reduce((sum, a) => sum + a.overdueAmount, 0),
+      rows: [...overdue, ...upcoming].slice(0, 5),
+    }
+  }, [installmentsQuery.data])
 
   const stats = useMemo(() => {
     const lots = lotsQuery.data ?? []
@@ -58,8 +81,8 @@ export function CashierDashboard() {
 
     const monthKey = todayKey.slice(0, 7)
 
-    const todayPayments = payments.filter((p) => p.createdAt.slice(0, 10) === todayKey)
-    const monthPayments = payments.filter((p) => p.createdAt.slice(0, 7) === monthKey)
+    const todayPayments = payments.filter((p) => toLocalDateKey(p.createdAt) === todayKey)
+    const monthPayments = payments.filter((p) => toLocalDateKey(p.createdAt).slice(0, 7) === monthKey)
 
     const collectedToday = todayPayments.reduce((sum, p) => sum + p.amount, 0)
     const collectedMonth = monthPayments.reduce((sum, p) => sum + p.amount, 0)
@@ -166,11 +189,16 @@ export function CashierDashboard() {
             />
             <StatCard
               label="Overdue installments"
-              value="0"
-              subtext="Installments arrive in Phase 3"
+              value={<AnimatedNumber value={installments.overdue.length} />}
+              subtext={
+                installments.overdue.length > 0
+                  ? `${formatPhpCompact(installments.overdueTotal)} due`
+                  : 'All accounts up to date'
+              }
+              subtextTone={installments.overdue.length > 0 ? 'error' : 'positive'}
               icon={AlertCircle}
-              iconTone="brand"
-              sparkPoints={[0, 0, 0, 0, 0, 0, 0]}
+              iconTone={installments.overdue.length > 0 ? 'error' : 'brand'}
+              sparkPoints={[0, 1, 1, 2, 1, 3, installments.overdue.length]}
             />
           </section>
 
@@ -361,20 +389,79 @@ export function CashierDashboard() {
                 boxShadow: 'var(--shadow-card)',
               }}
             >
-              <div>
-                <h2 className="text-heading-m" style={{ color: 'var(--color-ink-primary)' }}>
-                  Overdue & upcoming installments
-                </h2>
-                <p className="text-caption" style={{ color: 'var(--color-ink-secondary)' }}>
-                  Installment schedules will appear here once Phase 3 connects payment plans
-                </p>
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h2 className="text-heading-m" style={{ color: 'var(--color-ink-primary)' }}>
+                    Overdue & upcoming installments
+                  </h2>
+                  <p className="text-caption" style={{ color: 'var(--color-ink-secondary)' }}>
+                    Monthly plans, most overdue first
+                  </p>
+                </div>
+                {installments.overdue.length > 0 && (
+                  <span
+                    className="rounded-full px-2.5 py-1 text-caption font-semibold"
+                    style={{
+                      backgroundColor: 'var(--color-status-error-soft)',
+                      color: 'var(--color-status-error)',
+                    }}
+                  >
+                    {installments.overdue.length} overdue · {formatPhpCompact(installments.overdueTotal)}
+                  </span>
+                )}
               </div>
-              <DataState
-                kind="empty"
-                title="No overdue installments"
-                description="All installment accounts are currently up to date."
-                className="py-6"
-              />
+              {installmentsQuery.isLoading ? (
+                <DataState kind="loading" title="Loading installment accounts" className="py-6" />
+              ) : installmentsQuery.isError ? (
+                <DataState
+                  kind="error"
+                  title="Installment accounts didn’t load"
+                  description="Check your connection and try again."
+                  className="py-6"
+                />
+              ) : installments.rows.length === 0 ? (
+                <DataState
+                  kind="empty"
+                  title="No overdue installments"
+                  description="All installment accounts are currently up to date."
+                  className="py-6"
+                />
+              ) : (
+                <ul className="divide-y" style={{ borderColor: 'var(--color-border-subtle)' }}>
+                  {installments.rows.map((acct) => (
+                    <li key={acct.lotId} className="flex items-center justify-between gap-3 py-3">
+                      <div className="min-w-0">
+                        <p className="truncate text-label-m" style={{ color: 'var(--color-ink-primary)' }}>
+                          {acct.customerName}
+                        </p>
+                        <p className="text-caption" style={{ color: 'var(--color-ink-secondary)' }}>
+                          <span className="text-mono-s">{acct.lotCode}</span> · {acct.paidCount} of {acct.termMonths} paid
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-3">
+                        {acct.overdueCount > 0 ? (
+                          <span
+                            className="rounded-full px-2 py-0.5 text-caption font-semibold"
+                            style={{
+                              backgroundColor: 'var(--color-status-error-soft)',
+                              color: 'var(--color-status-error)',
+                            }}
+                          >
+                            {acct.daysOverdue}d overdue
+                          </span>
+                        ) : (
+                          <span className="text-caption" style={{ color: 'var(--color-ink-secondary)' }}>
+                            Due {formatShortDate(acct.nextDueDate)}
+                          </span>
+                        )}
+                        <span className="text-label-m tabular-nums" style={{ color: 'var(--color-ink-primary)' }}>
+                          {formatPhpCompact(acct.overdueCount > 0 ? acct.overdueAmount : acct.monthlyAmount)}
+                        </span>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </section>
 
             <section

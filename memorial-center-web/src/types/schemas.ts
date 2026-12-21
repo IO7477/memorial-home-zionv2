@@ -181,8 +181,29 @@ export const PaymentRecordSchema = z.object({
   receiptNumber: z.string().min(1),
   recordedBy: z.string().min(1),
   createdAt: z.string().min(1),
+  /** Payer shown on the receipt. Optional so older records without it stay valid. */
+  customerName: z.string().min(1).optional(),
+  /** What the receipt is for, e.g. "Full payment", "Down payment", "Installment 7". */
+  purpose: z.string().min(1).optional(),
 })
 export type PaymentRecord = z.infer<typeof PaymentRecordSchema>
+
+/** One installment plan as the cashier sees it (mock of GET /installment-accounts). */
+export const InstallmentAccountSchema = z.object({
+  lotId: z.string().min(1),
+  lotCode: z.string().min(1),
+  customerName: z.string().min(1),
+  monthlyAmount: z.number().positive(),
+  termMonths: z.number().int().positive(),
+  paidCount: z.number().int().nonnegative(),
+  overdueCount: z.number().int().nonnegative(),
+  overdueAmount: z.number().nonnegative(),
+  daysOverdue: z.number().int().nonnegative(),
+  /** First unpaid due date, YYYY-MM-DD. */
+  nextDueDate: z.string().min(1),
+})
+
+export type InstallmentAccount = z.infer<typeof InstallmentAccountSchema>
 
 export const ServicePackageSchema = z.object({
   id: z.string().min(1),

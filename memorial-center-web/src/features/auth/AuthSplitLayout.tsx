@@ -1,3 +1,4 @@
+import { BrandMark } from '../../components/BrandMark'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 
@@ -6,31 +7,7 @@ interface AuthSplitLayoutProps {
 }
 
 function ZionMark({ size = 48 }: { size?: number }) {
-  return (
-    <span
-      className="flex shrink-0 items-center justify-center rounded-[var(--radius-lg)]"
-      style={{
-        width: size,
-        height: size,
-        backgroundColor: 'var(--color-sidebar-surface)',
-      }}
-      aria-hidden="true"
-    >
-      <svg viewBox="0 0 24 24" className="h-[62%] w-[62%]" fill="none">
-        <path
-          d="M19 5c-5.5.5-9.5 3.5-11.5 9.5C11.5 14 15.5 11.5 19 5Z"
-          style={{ fill: 'var(--color-ink-inverse)' }}
-        />
-        <path
-          d="M7.5 14.5C6.5 17 5 19 5 19"
-          style={{ stroke: 'var(--color-brand-accent)' }}
-          strokeWidth="1.8"
-          strokeLinecap="round"
-        />
-        <circle cx="15.5" cy="8.5" r="2.2" style={{ fill: 'var(--color-brand-accent)' }} />
-      </svg>
-    </span>
-  )
+  return <BrandMark size={size} tone="inverse" />
 }
 
 export function AuthSplitLayout({ children }: AuthSplitLayoutProps) {

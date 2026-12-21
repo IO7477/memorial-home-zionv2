@@ -1,3 +1,4 @@
+import { BrandMark } from './BrandMark'
 import { ArrowRight, Bell, ChevronDown, Menu, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, Outlet, useSearchParams } from 'react-router-dom'
@@ -27,30 +28,7 @@ const PHONE_MENU_ITEMS: ReadonlyArray<{
 ]
 
 function BrandLogoMark() {
-  return (
-    <span
-      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-md)] border"
-      style={{
-        backgroundColor: 'var(--color-surface-subtle)',
-        borderColor: 'var(--color-border-subtle)',
-      }}
-      aria-hidden="true"
-    >
-      <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none">
-        <path
-          d="M19 5c-5.5.5-9.5 3.5-11.5 9.5C11.5 14 15.5 11.5 19 5Z"
-          style={{ fill: 'var(--color-brand-primary)' }}
-        />
-        <path
-          d="M7.5 14.5C6.5 17 5 19 5 19"
-          style={{ stroke: 'var(--color-brand-accent)' }}
-          strokeWidth="1.8"
-          strokeLinecap="round"
-        />
-        <circle cx="15.5" cy="8.5" r="2" style={{ fill: 'var(--color-brand-accent)' }} />
-      </svg>
-    </span>
-  )
+  return <BrandMark size={32} />
 }
 
 export interface CustomerTopNavProps {

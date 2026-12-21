@@ -34,6 +34,7 @@ import {
 const MONTHLY_TARGET_LOTS = 10
 
 export function SalesAgentDashboard() {
+  const [referenceDate] = useState(() => new Date())
   const { user } = useAuth()
   const [search, setSearch] = useState('')
 
@@ -53,7 +54,13 @@ export function SalesAgentDashboard() {
     )
     const pendingInquiries = inquiries.filter((i) => i.status === 'Pending')
     const holdsWaiting = inquiries.filter((i) => i.type === 'Hold Request' && i.status === 'Pending')
-    const closedLots = inquiries.filter((i) => i.status === 'Completed').length
+    // The quota is monthly: count requests closed from this month's queue.
+    const now = referenceDate
+    const closedLots = inquiries.filter((i) => {
+      if (i.status !== 'Completed') return false
+      const d = new Date(i.createdAt)
+      return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth()
+    }).length
 
     const byType = LOT_TYPES.map((type) => {
       const matching = availableLots.filter((l) => l.type === type)
@@ -76,7 +83,7 @@ export function SalesAgentDashboard() {
       conversionRate:
         inquiries.length > 0 ? Math.round((closedLots / inquiries.length) * 100) : 0,
     }
-  }, [lotsQuery.data, inquiriesQuery.data])
+  }, [lotsQuery.data, inquiriesQuery.data, referenceDate])
 
   const filteredQueue = useMemo(() => {
     const q = search.trim().toLowerCase()

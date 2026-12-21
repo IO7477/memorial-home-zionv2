@@ -1,4 +1,10 @@
-import type { Inquiry, Lot, PaymentRecord, RecordPaymentInput } from '../types/schemas'
+import type {
+  InstallmentAccount,
+  Inquiry,
+  Lot,
+  PaymentRecord,
+  RecordPaymentInput,
+} from '../types/schemas'
 import {
   generateId,
   readStorage,
@@ -7,7 +13,65 @@ import {
   writeStorage,
 } from './storage'
 
+const INSTALLMENT_TERM_MONTHS = 36
+const DAY_MS = 24 * 60 * 60 * 1000
+
+function addMonths(date: Date, months: number): Date {
+  const d = new Date(date)
+  d.setMonth(d.getMonth() + months)
+  return d
+}
+
+/**
+ * Mock of GET /installment-accounts: every lot bought on a down payment, with how many monthly
+ * installments are due by `asOf` versus paid. A real backend returns this from its plan table;
+ * here it is derived from the receipts so the cashier screens stay consistent with Payments.
+ */
+function deriveInstallmentAccounts(payments: PaymentRecord[], asOf: Date): InstallmentAccount[] {
+  const byLot = new Map<string, PaymentRecord[]>()
+  for (const p of payments) {
+    const list = byLot.get(p.lotId) ?? []
+    list.push(p)
+    byLot.set(p.lotId, list)
+  }
+
+  const accounts: InstallmentAccount[] = []
+  for (const records of byLot.values()) {
+    const down = records.find((p) => p.purpose === 'Down payment')
+    if (!down || records.some((p) => p.purpose === 'Full payment')) continue
+    const installments = records.filter((p) => p.purpose?.startsWith('Installment'))
+    const monthly =
+      installments[0]?.amount ?? Math.round(((down.amount * 4) / INSTALLMENT_TERM_MONTHS) * 100) / 100
+
+    const start = new Date(down.createdAt)
+    let dueCount = 0
+    while (dueCount < INSTALLMENT_TERM_MONTHS && addMonths(start, dueCount + 1) <= asOf) dueCount++
+    const paidCount = installments.length
+    const overdueCount = Math.max(0, dueCount - paidCount)
+    const firstUnpaidDue = addMonths(start, paidCount + 1)
+
+    accounts.push({
+      lotId: down.lotId,
+      lotCode: down.lotCode,
+      customerName: down.customerName ?? 'Lot owner',
+      monthlyAmount: monthly,
+      termMonths: INSTALLMENT_TERM_MONTHS,
+      paidCount,
+      overdueCount,
+      overdueAmount: Math.round(overdueCount * monthly * 100) / 100,
+      daysOverdue: overdueCount > 0 ? Math.floor((asOf.getTime() - firstUnpaidDue.getTime()) / DAY_MS) : 0,
+      nextDueDate: firstUnpaidDue.toISOString().slice(0, 10),
+    })
+  }
+  return accounts.sort((a, b) => b.daysOverdue - a.daysOverdue || a.nextDueDate.localeCompare(b.nextDueDate))
+}
+
 export const paymentService = {
+  async getInstallmentAccounts(asOf: Date = new Date()): Promise<InstallmentAccount[]> {
+    await simulateLatency()
+    return deriveInstallmentAccounts(readStorage<PaymentRecord[]>(STORAGE_KEYS.payments), asOf)
+  },
+
   async getAll(): Promise<PaymentRecord[]> {
     await simulateLatency()
     return readStorage<PaymentRecord[]>(STORAGE_KEYS.payments)
