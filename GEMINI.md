@@ -1,21 +1,41 @@
 # Memorial Center Dual-Portal — Workspace Rules
 
 ## Architecture & Data Boundary
-- **Frontend-only MVP (backend-ready)**: All data reads and writes MUST go through async service modules in `src/services/` (`lotService`, `deceasedService`, `inquiryService`, `paymentService`, `authService`).
+- **Frontend-only MVP (backend-ready)**: All data reads and writes MUST go through async service modules in `src/services/` (`sectionService`, `lotService`, `deceasedService`, `inquiryService`, `paymentService`, `servicePackageService`, `authService`, `accountService`).
 - **No direct `localStorage` in UI**: Components and hooks must never read or write `localStorage` directly. Only `src/services/` may touch `localStorage`.
 - **Async by default**: Every service method returns a `Promise` with a brief simulated delay (150–300ms) and is consumed via **TanStack Query** (`useQuery` / `useMutation`) so swapping to a real REST/GraphQL API later requires zero UI rewrites.
 - **Validation**: Use **Zod** schemas in `src/types/schemas.ts` as the single source of truth for TypeScript types and **React Hook Form** validation.
 
-## Portals & Roles
-- **Customer Portal** (`/`): Public, serene, mobile-first. Routes: `/`, `/locator`, `/map`.
-- **Staff Portal** (`/staff`): Compact, desktop-first, role-gated. Routes: `/staff/login`, `/staff`, `/staff/map`, `/staff/inquiries`, `/staff/payments`, `/staff/lots`, `/staff/deceased`.
+## Portals & Routes
+- **Customer Portal** (`/`): Public, serene, responsive (desktop `1440px` + phone `390px`), 4-slide horizontal portal.
+  - `/` (`CustomerPortalPage` with `?slide=home|map|packages|visit`, `?tab=locator|browse`, `?section=`, `?block=`, `?lot=`, `?type=`)
+  - `/map` → redirects to `/?slide=map`
+  - `/locator` → redirects to `/?slide=map&tab=locator`
+- **Unified Authentication**:
+  - `/login`, `/login/forgot`, `/login/reset` (5-attempt lockout with 15-min countdown; routes `Customer` → `/account`, staff → `/staff`)
+  - `/staff/login` → redirects to `/login`
+- **Customer Account Portal** (`/account`, role-gated to `Customer`):
+  - `/account` (Overview), `/account/lots` (My lots), `/account/lots/:lotId` (Lot detail), `/account/payments` (Payments & OR receipts), `/account/holds` (Inquiries & holds), `/account/profile` (Profile, reminders & password)
+- **Staff Portal** (`/staff`, desktop-first, role-gated via `StaffRouteGuard` with No Access card):
+  - `/staff` (Dashboard — 4 role variants: Admin, Manager, Sales Agent, Cashier)
+  - `/staff/map` (Map Editor — read-only for Cashier)
+  - `/staff/inquiries` (Inquiry Queue — Admin, Manager, Sales Agent)
+  - `/staff/payments` (Payments — Admin, Manager, Cashier)
+  - `/staff/lots` (Lot Registry — Admin, Manager)
+  - `/staff/deceased` (Deceased Registry — Admin, Manager)
+- **Dev Only**: `/dev/ui` (`UiShowcasePage`, gated by `import.meta.env.DEV`)
 - **Roles**: `Admin`, `Manager`, `Sales Agent`, `Cashier`, `Customer`.
-- **Privacy**: Customer views must never expose owner contact info, pricing negotiations, or payment records.
+- **Privacy**: Customer views must never expose owner contact info, internal staff notes, or pricing on `Occupied` / `Not for Sale` lots.
 
-## Interactive Map (Leaflet `CRS.Simple`)
-- Use **Leaflet** with `L.CRS.Simple` and `L.imageOverlay` pointing to `/assets/blueprint.png`.
-- Render 30–50 sample lot polygons across 1–2 sections linked by `Lot.id`.
-- Never convey lot status by color alone: pair fill colors with stroke patterns and text badges (`StatusBadge`).
+## Interactive Map (MapLibre GL)
+- Use **MapLibre GL** via `src/features/map/UnifiedParkMap.tsx` with the real vectorized park network and 17 digitized sections in `src/data/`.
+- Supports 3-stage drill-down (Park Overview → Section Blocks → Individual Lots) plus `LotInspectorDrawer` (desktop side panel / phone bottom sheet, `z-[1200]`).
+- Never convey lot status by color alone: pair fill colors with stroke patterns/icons and text badges (`StatusBadge`).
+
+## Shared UI Component System
+- All new/refactored UI uses CSS custom properties from `src/styles/design-tokens.css` (no hard-coded hex colors in UI components) and the typography utilities in `src/index.css`.
+- Reusable primitives live in `src/components/ui/`: `Button`, `TextField`, `TextArea`, `SearchField`, `FilterSelect`, `Tab`/`TabList`, `Modal`, `Toast`/`ToastProvider` + `toastContext.ts`, and `DataState`.
+- Domain badges & shells: `StatusBadge`, `InquiryStatusBadge`, `PaymentStatusBadge`, `DataTable`, `AppShellStaff` (`StaffSidebar`), `AppShellCustomer` (`CustomerTopNav`, `CustomerAccountHeader`, `PhoneTopBar`), `AccountNav` (`AccountTabs`, `PhoneAccountTabBar`), and `PackageCard`.
 
 ## Design & Motion (Anime.js)
 - Follow `docs/design-tokens.css` (**Crisp Botanical & Slate + Gold Accent**).
@@ -46,6 +66,16 @@ Use the following CSS custom properties as the primary design tokens for **Memor
   --color-ink-secondary: #525B60;
   --color-ink-inverse: #FFFFFF;
   --color-border-subtle: #D8E0DC;
+
+  /* Sidebar (Staff Portal — Forest Green shell) */
+  --color-sidebar-ink-muted: #C9D9D0;
+  --color-sidebar-active-bg: rgba(255, 255, 255, 0.14);
+  --color-sidebar-surface: rgba(255, 255, 255, 0.08);
+
+  /* Role Badge Palette */
+  --color-role-cashier: #7A4E9C;
+  --color-role-cashier-soft: #F3ECF8;
+  --color-role-cashier-border: #C9B2DE;
 
   /* Brand + Gold Accent */
   --color-brand-primary: #2E5E4E;    /* Forest Green */

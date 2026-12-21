@@ -19,7 +19,7 @@ To connect a production REST backend (with **zero changes to React components or
    - `src/services/servicePackageService.ts`
    - `src/services/authService.ts`
    - `src/services/accountService.ts`
-3. Remove `src/services/storage.ts` (and remove the `Reset Demo Data` call in `DemoUtilityBar.tsx` if retiring demo utilities for production).
+3. Remove `src/services/storage.ts` once all services call the live backend API.
 
 ---
 
@@ -36,7 +36,7 @@ Source of truth: `memorial-center-web/src/types/schemas.ts`.
 - `InquiryStatus`: `'Pending' | 'Approved - Awaiting Payment' | 'Completed' | 'Released'`
 - `InquiryType`: `'Inquiry' | 'Hold Request'`
 - `PaymentMethod`: `'Cash' | 'Bank Transfer' | 'Check'`
-- `CoordinatePair`: `[number, number]` (`[y, x]` in Leaflet `CRS.Simple` space)
+- `CoordinatePair`: `[number, number]` (`[y, x]` park-grid coordinates projected for MapLibre GL)
 
 ### `ParkSection`
 | Field | Type | Notes |
