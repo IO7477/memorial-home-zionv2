@@ -18,6 +18,7 @@ To connect a production REST backend (with **zero changes to React components or
    - `src/services/paymentService.ts`
    - `src/services/servicePackageService.ts`
    - `src/services/authService.ts`
+   - `src/services/accountService.ts`
 3. Remove `src/services/storage.ts` (and remove the `Reset Demo Data` call in `DemoUtilityBar.tsx` if retiring demo utilities for production).
 
 ---
@@ -143,6 +144,20 @@ Source of truth: `memorial-center-web/src/types/schemas.ts`.
 | `email` | `string` | Email address |
 | `role` | `UserRole` | RBAC role |
 
+### `InstallmentPlan` & `Installment`
+| Field | Type | Notes |
+|---|---|---|
+| `id` | `string` | Plan ID |
+| `userId` | `string` | Owner `User.id` |
+| `lotId`, `lotCode`, `sectionId`, `sectionName`, `blockCode` | `string` | Lot references |
+| `totalPrice`, `downPayment`, `monthlyAmount` | `number` | PHP amounts; paid/balance totals are computed dynamically |
+| `termMonths` | `number` | e.g., `36` |
+| `installments` | `Installment[]` | `{ number, dueDate, amount, status: 'Paid' \| 'Due' \| 'Upcoming' \| 'Overdue', receiptNumber?, method?, paidAt? }` |
+
+### `CustomerProfile` & `CustomerHoldItem`
+- `CustomerProfile`: `{ userId, accountNumber, ownerSince, fullName, email, phone, address, passwordUpdatedLabel, reminders: { smsBeforeDue, emailReceipt, parkNews } }`
+- `CustomerHoldItem`: `{ id, lotId, lotCode, sectionId, sectionName, type, status, price, downPayment, submittedAt, expiresAt?, handledBy?, replyNote?, releaseReason? }`
+
 ---
 
 ## 3. REST Endpoint Mapping
@@ -218,6 +233,20 @@ Base path suggestion: `/api/v1`. All responses return JSON; errors return `{ "me
   - `Sales Agent`: `l.mendoza@mtzion.ph` (Liza Mendoza), `r.santos@mtzion.ph` (Ramon Santos)
   - `Cashier`: `g.delapena@mtzion.ph` (Grace Dela Peña)
   - `Customer`: `maria.santos@gmail.com` (Maria Clara Santos)
+
+### Customer Account (`src/services/accountService.ts`)
+| Service Method | HTTP & Path | Request | Response | Auth / Roles |
+|---|---|---|---|---|
+| `accountService.getOverview()` | `GET /api/v1/account/overview` | — | `CustomerOverviewPayload` | `Customer` |
+| `accountService.getOwnedLots()` | `GET /api/v1/account/lots` | — | `CustomerOwnedLot[]` | `Customer` |
+| `accountService.getOwnedLotById(lotId)` | `GET /api/v1/account/lots/:lotId` | — | `{ lot, plan, totals }` | `Customer` |
+| `accountService.getInstallmentPlans()` | `GET /api/v1/account/plans` | — | `InstallmentPlan[]` | `Customer` |
+| `accountService.getHoldsAndInquiries()` | `GET /api/v1/account/holds` | — | `CustomerHoldItem[]` | `Customer` |
+| `accountService.cancelHold(holdId)` | `POST /api/v1/account/holds/:holdId/cancel` | — | Updated `CustomerHoldItem` | `Customer` (releases lot if Reserved) |
+| `accountService.getProfile()` | `GET /api/v1/account/profile` | — | `CustomerProfile` | `Customer` |
+| `accountService.updateProfile(patch)` | `PATCH /api/v1/account/profile` | `CustomerProfileFormValues` | Updated `CustomerProfile` | `Customer` |
+| `accountService.updateReminders(patch)` | `PATCH /api/v1/account/reminders` | `Partial<CustomerReminders>` | Updated `CustomerProfile` | `Customer` |
+| `accountService.changePassword(currentPassword, newPassword)` | `POST /api/v1/account/change-password` | `{ currentPassword, newPassword }` | `204 No Content` | `Customer` |
 
 ---
 

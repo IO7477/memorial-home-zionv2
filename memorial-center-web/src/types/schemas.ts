@@ -268,6 +268,125 @@ export const ResetPasswordSchema = z
   })
 export type ResetPasswordFormValues = z.infer<typeof ResetPasswordSchema>
 
+export const INSTALLMENT_STATUSES = ['Paid', 'Due', 'Upcoming', 'Overdue'] as const
+export const InstallmentStatusSchema = z.enum(INSTALLMENT_STATUSES)
+export type InstallmentStatus = z.infer<typeof InstallmentStatusSchema>
+
+export const InstallmentSchema = z.object({
+  number: z.number().int().positive(),
+  dueDate: z.string().min(1),
+  amount: z.number().positive(),
+  status: InstallmentStatusSchema,
+  receiptNumber: z.string().optional(),
+  method: PaymentMethodSchema.optional(),
+  paidAt: z.string().optional(),
+})
+export type Installment = z.infer<typeof InstallmentSchema>
+
+export const InstallmentPlanSchema = z.object({
+  id: z.string().min(1),
+  userId: z.string().min(1),
+  lotId: z.string().min(1),
+  lotCode: z.string().min(1),
+  sectionId: z.string().min(1),
+  sectionName: z.string().min(1),
+  blockCode: z.string().min(1),
+  lotType: LotTypeSchema,
+  totalPrice: z.number().nonnegative(),
+  downPayment: z.number().nonnegative(),
+  monthlyAmount: z.number().positive(),
+  termMonths: z.number().int().positive(),
+  purchasedAt: z.string().min(1),
+  installments: z.array(InstallmentSchema),
+})
+export type InstallmentPlan = z.infer<typeof InstallmentPlanSchema>
+
+export const CustomerOwnedLotSchema = z.object({
+  lotId: z.string().min(1),
+  lotCode: z.string().min(1),
+  sectionId: z.string().min(1),
+  sectionName: z.string().min(1),
+  blockCode: z.string().min(1),
+  lotType: LotTypeSchema,
+  tier: LotTierSchema,
+  dimensions: z.string().min(1),
+  status: LotStatusSchema,
+  purchasedAt: z.string().min(1),
+  careSummary: z.string().min(1),
+  directions: z.string().min(1),
+  restingPlace: z
+    .object({
+      fullName: z.string().min(1),
+      birthDate: z.string().min(1),
+      deathDate: z.string().min(1),
+      intermentDate: z.string().min(1),
+    })
+    .optional(),
+  planId: z.string().optional(),
+})
+export type CustomerOwnedLot = z.infer<typeof CustomerOwnedLotSchema>
+
+export const CustomerHoldItemSchema = z.object({
+  id: z.string().min(1),
+  lotId: z.string().min(1),
+  lotCode: z.string().min(1),
+  sectionId: z.string().min(1),
+  sectionName: z.string().min(1),
+  type: InquiryTypeSchema,
+  status: InquiryStatusSchema,
+  price: z.number().nonnegative(),
+  downPayment: z.number().nonnegative(),
+  submittedAt: z.string().min(1),
+  expiresAt: z.string().optional(),
+  handledBy: z.string().optional(),
+  replyNote: z.string().optional(),
+  releaseReason: z.string().optional(),
+})
+export type CustomerHoldItem = z.infer<typeof CustomerHoldItemSchema>
+
+export const CustomerRemindersSchema = z.object({
+  smsBeforeDue: z.boolean(),
+  emailReceipt: z.boolean(),
+  parkNews: z.boolean(),
+})
+export type CustomerReminders = z.infer<typeof CustomerRemindersSchema>
+
+export const CustomerProfileSchema = z.object({
+  userId: z.string().min(1),
+  accountNumber: z.string().min(1),
+  ownerSince: z.string().min(1),
+  fullName: z.string().min(1),
+  email: z.email(),
+  phone: z.string().min(1),
+  address: z.string().min(1),
+  passwordUpdatedLabel: z.string().min(1),
+  reminders: CustomerRemindersSchema,
+})
+export type CustomerProfile = z.infer<typeof CustomerProfileSchema>
+
+export const CustomerProfileFormSchema = z.object({
+  fullName: z.string().trim().min(2, 'Full name is required.'),
+  email: z.email('Please enter a valid email address.'),
+  phone: z.string().trim().min(7, 'Please enter a valid mobile number.'),
+  address: z.string().trim().min(5, 'Please enter your home address.'),
+})
+export type CustomerProfileFormValues = z.infer<typeof CustomerProfileFormSchema>
+
+export const ChangePasswordFormSchema = z
+  .object({
+    currentPassword: z.string().min(1, 'Please enter your current password.'),
+    newPassword: z
+      .string()
+      .min(8, 'Password must be at least 8 characters.')
+      .regex(/\d/, 'Password must include at least one number.'),
+    confirmPassword: z.string().min(1, 'Please confirm your new password.'),
+  })
+  .refine((data) => data.newPassword === data.confirmPassword, {
+    message: 'Passwords do not match.',
+    path: ['confirmPassword'],
+  })
+export type ChangePasswordFormValues = z.infer<typeof ChangePasswordFormSchema>
+
 export type LotPatch = Partial<Omit<Lot, 'id'>>
 export type CreateDeceasedInput = Omit<DeceasedRecord, 'id'>
 export type DeceasedPatch = Partial<Omit<DeceasedRecord, 'id'>>

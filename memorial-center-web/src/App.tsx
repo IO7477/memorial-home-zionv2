@@ -3,7 +3,13 @@ import { Navigate, Route, Routes, useSearchParams } from 'react-router-dom'
 import { AppShellCustomer } from './components/AppShellCustomer'
 import { AppShellStaff } from './components/AppShellStaff'
 import { StaffRouteGuard } from './components/StaffRouteGuard'
-import { AccountPlaceholderPage } from './features/account/AccountPlaceholderPage'
+import { AccountHoldsPage } from './features/account/AccountHoldsPage'
+import { AccountLayout } from './features/account/AccountLayout'
+import { AccountLotDetailPage } from './features/account/AccountLotDetailPage'
+import { AccountLotsPage } from './features/account/AccountLotsPage'
+import { AccountOverviewPage } from './features/account/AccountOverviewPage'
+import { AccountPaymentsPage } from './features/account/AccountPaymentsPage'
+import { AccountProfilePage } from './features/account/AccountProfilePage'
 import { ForgotPasswordPage } from './features/auth/ForgotPasswordPage'
 import { LoginPage } from './features/auth/LoginPage'
 import { ResetPasswordPage } from './features/auth/ResetPasswordPage'
@@ -72,8 +78,15 @@ function App() {
       <Route path="/login/reset" element={<ResetPasswordPage />} />
       <Route path="/staff/login" element={<Navigate to="/login" replace />} />
 
-      {/* Customer account stub (completed in Phase 3) */}
-      <Route path="/account" element={<AccountPlaceholderPage />} />
+      {/* Customer account portal */}
+      <Route path="/account" element={<AccountLayout />}>
+        <Route index element={<AccountOverviewPage />} />
+        <Route path="lots" element={<AccountLotsPage />} />
+        <Route path="lots/:lotId" element={<AccountLotDetailPage />} />
+        <Route path="payments" element={<AccountPaymentsPage />} />
+        <Route path="holds" element={<AccountHoldsPage />} />
+        <Route path="profile" element={<AccountProfilePage />} />
+      </Route>
 
       {UiShowcasePage && (
         <Route

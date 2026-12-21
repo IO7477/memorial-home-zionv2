@@ -35,6 +35,7 @@ async function loadBundledAppModules() {
     } from ${JSON.stringify(path.join(srcDir, 'data/seed.ts'))};
     export { resetDemoData } from ${JSON.stringify(path.join(srcDir, 'services/storage.ts'))};
     export { authService, AuthServiceError } from ${JSON.stringify(path.join(srcDir, 'services/authService.ts'))};
+    export { accountService, computePlanTotals } from ${JSON.stringify(path.join(srcDir, 'services/accountService.ts'))};
     export { lotService } from ${JSON.stringify(path.join(srcDir, 'services/lotService.ts'))};
     export { inquiryService } from ${JSON.stringify(path.join(srcDir, 'services/inquiryService.ts'))};
     export { paymentService } from ${JSON.stringify(path.join(srcDir, 'services/paymentService.ts'))};
@@ -550,6 +551,56 @@ test('authService supports signIn, 5-attempt lockout countdown, unlock, resetPas
   )
   const customerUser = await app.authService.signIn('maria.santos@gmail.com', 'NewPass123')
   assert.equal(customerUser.role, 'Customer')
+
+  await app.resetDemoData()
+})
+
+test('accountService scopes data to signed-in customer, computes totals dynamically, and updates holds/profile/password', async () => {
+  await app.resetDemoData()
+
+  // Requires Customer session
+  await assert.rejects(() => app.accountService.getOverview())
+
+  await app.authService.signIn('maria.santos@gmail.com', app.MOCK_DEFAULT_PASSWORD)
+  const overview = await app.accountService.getOverview()
+  assert.equal(overview.profile.accountNumber, 'MZ-C-01482')
+  assert.equal(overview.ownedLots.length, 2)
+  assert.ok(overview.primaryPlan && overview.primaryPlanTotals)
+
+  // Dynamic totals verify downPayment + 13 paid monthly installments
+  const expectedPaid = Math.round((17000 + 13 * 1888.89) * 100) / 100
+  assert.equal(overview.primaryPlanTotals.paidAmount, expectedPaid)
+  assert.equal(overview.primaryPlanTotals.paidCount, 13)
+  assert.equal(
+    overview.primaryPlanTotals.balance,
+    Math.round((85000 - expectedPaid) * 100) / 100,
+  )
+
+  // Verify L0015-B is used for hold (avoiding occupied L0014-B conflict)
+  assert.equal(overview.activeHold?.lotCode, 'L0015-B')
+
+  // Cancel hold marks it Released
+  const cancelled = await app.accountService.cancelHold('HR-2026-00418')
+  assert.equal(cancelled.status, 'Released')
+  assert.equal(cancelled.releaseReason, 'Cancelled by customer')
+
+  // Profile & reminders update
+  const updatedProfile = await app.accountService.updateProfile({
+    fullName: 'Maria Santos',
+    email: 'maria.santos@gmail.com',
+    phone: '+63 917 555 0100',
+    address: 'Brgy. Carmen East, Rosales, Pangasinan',
+  })
+  assert.equal(updatedProfile.fullName, 'Maria Santos')
+  const updatedRem = await app.accountService.updateReminders({ parkNews: true })
+  assert.equal(updatedRem.reminders.parkNews, true)
+
+  // Change password validates current password and updates login
+  await assert.rejects(() => app.accountService.changePassword('wrong', 'Secure99'))
+  await app.accountService.changePassword(app.MOCK_DEFAULT_PASSWORD, 'Secure99')
+  await app.authService.signOut()
+  const signedInAgain = await app.authService.signIn('maria.santos@gmail.com', 'Secure99')
+  assert.equal(signedInAgain.role, 'Customer')
 
   await app.resetDemoData()
 })

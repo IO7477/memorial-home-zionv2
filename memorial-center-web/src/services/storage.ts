@@ -7,8 +7,13 @@ import {
   SEED_SERVICE_PACKAGES,
 } from '../data/seed'
 import type {
+  CustomerHoldItem,
+  CustomerOwnedLot,
+  CustomerProfile,
   DeceasedRecord,
   Inquiry,
+  Installment,
+  InstallmentPlan,
   Lot,
   ParkSection,
   PaymentRecord,
@@ -24,7 +29,15 @@ export const STORAGE_KEYS = {
   packages: 'mhz_v9_packages',
   currentUser: 'mhz_v12_current_user',
   authState: 'mhz_v12_auth_state',
+  accountData: 'mhz_v12_account_data',
 } as const
+
+export interface StoredAccountData {
+  profilesByUserId: Record<string, CustomerProfile>
+  ownedLotsByUserId: Record<string, CustomerOwnedLot[]>
+  plansByUserId: Record<string, InstallmentPlan[]>
+  holdsByUserId: Record<string, CustomerHoldItem[]>
+}
 
 export interface StoredAuthState {
   passwordsByEmail: Record<string, string>
@@ -76,6 +89,171 @@ function createEmptyAuthState(): StoredAuthState {
   }
 }
 
+function createSeedAccountData(): StoredAccountData {
+  const userId = 'usr-customer-01'
+  const totalPrice = 85000
+  const downPayment = 17000
+  const termMonths = 36
+  const monthlyAmount = 1888.89
+
+  const installments: Installment[] = Array.from({ length: termMonths }, (_, idx) => {
+    const number = idx + 1
+    const due = new Date(Date.UTC(2025, 11 + idx, 5))
+    const dueDate = due.toISOString().slice(0, 10)
+
+    if (number <= 13) {
+      const receiptByNum: Record<number, string> = {
+        11: 'OR-0004392',
+        12: 'OR-0004610',
+        13: 'OR-0004821',
+      }
+      return {
+        number,
+        dueDate,
+        amount: monthlyAmount,
+        status: 'Paid',
+        receiptNumber:
+          receiptByNum[number] ?? `OR-${String(2800 + number * 120).padStart(7, '0')}`,
+        method: number % 2 === 0 ? 'Cash' : 'Bank Transfer',
+        paidAt: dueDate,
+      }
+    }
+
+    return {
+      number,
+      dueDate,
+      amount: monthlyAmount,
+      status: 'Upcoming',
+    }
+  })
+
+  return {
+    profilesByUserId: {
+      [userId]: {
+        userId,
+        accountNumber: 'MZ-C-01482',
+        ownerSince: 'Nov 2025',
+        fullName: 'Maria Clara Santos',
+        email: 'maria.santos@gmail.com',
+        phone: '+63 917 555 0199',
+        address: 'Brgy. Carmen East, Rosales, Pangasinan',
+        passwordUpdatedLabel: 'Changed 3 months ago',
+        reminders: {
+          smsBeforeDue: true,
+          emailReceipt: true,
+          parkNews: false,
+        },
+      },
+    },
+    ownedLotsByUserId: {
+      [userId]: [
+        {
+          lotId: 'lot-memory-lawns-3-l0142-h',
+          lotCode: 'L0142-H',
+          sectionId: 'memory-lawns-3',
+          sectionName: 'Memory Lawns 3',
+          blockCode: 'L0142',
+          lotType: 'Lawn Lot',
+          tier: 'Regular',
+          dimensions: '1.0m × 2.5m',
+          status: 'Sold',
+          purchasedAt: '2025-11-14',
+          careSummary: 'Flush granite marker, perpetual care included',
+          directions: 'Main Gate → straight past the chapel → Memory Lawns 3 on your left',
+          planId: 'plan-maria-l0142-h',
+        },
+        {
+          lotId: 'lot-memory-lawns-3-l0141-h',
+          lotCode: 'L0141-H',
+          sectionId: 'memory-lawns-3',
+          sectionName: 'Memory Lawns 3',
+          blockCode: 'L0141',
+          lotType: 'Lawn Lot',
+          tier: 'Regular',
+          dimensions: '1.0m × 2.5m',
+          status: 'Occupied',
+          purchasedAt: '2023-04-02',
+          careSummary: 'Paid in full · Apr 2023 · Perpetual care included',
+          directions: 'Main Gate → straight past the chapel → Memory Lawns 3, Block L0141',
+          restingPlace: {
+            fullName: 'Ramon D. Santos',
+            birthDate: '1950-05-12',
+            deathDate: '2023-04-14',
+            intermentDate: '2023-04-18',
+          },
+        },
+      ],
+    },
+    plansByUserId: {
+      [userId]: [
+        {
+          id: 'plan-maria-l0142-h',
+          userId,
+          lotId: 'lot-memory-lawns-3-l0142-h',
+          lotCode: 'L0142-H',
+          sectionId: 'memory-lawns-3',
+          sectionName: 'Memory Lawns 3',
+          blockCode: 'L0142',
+          lotType: 'Lawn Lot',
+          totalPrice,
+          downPayment,
+          monthlyAmount,
+          termMonths,
+          purchasedAt: '2025-11-14',
+          installments,
+        },
+      ],
+    },
+    holdsByUserId: {
+      [userId]: [
+        {
+          id: 'HR-2026-00418',
+          lotId: 'lot-memory-lawns-1-l0015-b',
+          lotCode: 'L0015-B',
+          sectionId: 'memory-lawns-1',
+          sectionName: 'Memory Lawns 1',
+          type: 'Hold Request',
+          status: 'Approved - Awaiting Payment',
+          price: 85000,
+          downPayment: 17000,
+          submittedAt: '2026-12-20',
+          expiresAt: '2026-12-27',
+          handledBy: 'Liza Mendoza, Sales',
+        },
+        {
+          id: 'IQ-2026-01273',
+          lotId: 'lot-memory-lawns-1-l0015-b',
+          lotCode: 'L0015-B',
+          sectionId: 'memory-lawns-1',
+          sectionName: 'Memory Lawns 1',
+          type: 'Inquiry',
+          status: 'Completed',
+          price: 85000,
+          downPayment: 17000,
+          submittedAt: '2026-12-18',
+          handledBy: 'Liza Mendoza, Sales',
+          replyNote:
+            'Liza answered your questions about installment terms. You placed a hold 2 days later.',
+        },
+        {
+          id: 'HR-2025-00187',
+          lotId: 'lot-memory-lawns-3-l0139-b',
+          lotCode: 'L0139-B',
+          sectionId: 'memory-lawns-3',
+          sectionName: 'Memory Lawns 3',
+          type: 'Hold Request',
+          status: 'Released',
+          price: 85000,
+          downPayment: 17000,
+          submittedAt: '2025-10-07',
+          expiresAt: '2025-10-14',
+          releaseReason: 'Hold expired without payment',
+        },
+      ],
+    },
+  }
+}
+
 function getSeedForKey(key: StorageKey): unknown {
   switch (key) {
     case STORAGE_KEYS.sections:
@@ -94,6 +272,8 @@ function getSeedForKey(key: StorageKey): unknown {
       return null
     case STORAGE_KEYS.authState:
       return createEmptyAuthState()
+    case STORAGE_KEYS.accountData:
+      return createSeedAccountData()
   }
 }
 
