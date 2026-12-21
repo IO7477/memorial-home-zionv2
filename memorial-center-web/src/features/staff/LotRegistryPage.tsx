@@ -1,14 +1,19 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createColumnHelper } from '@tanstack/react-table'
-import { Loader2, Pencil, RefreshCw, Save } from 'lucide-react'
+import { Download, Pencil, Save } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { DataTable } from '../../components/DataTable'
 import type { StaffTableFeatures } from '../../components/dataTableConfig'
-import { StaffModal } from '../../components/StaffModal'
-import { StaffToastBanner } from '../../components/StaffToastBanner'
 import { StatusBadge } from '../../components/StatusBadge'
+import { Button } from '../../components/ui/Button'
+import { DataState } from '../../components/ui/DataState'
+import { FilterSelect } from '../../components/ui/FilterSelect'
+import { Modal } from '../../components/ui/Modal'
+import { TextArea } from '../../components/ui/TextArea'
+import { TextField } from '../../components/ui/TextField'
+import { useToast } from '../../components/ui/toastContext'
 import { lotService } from '../../services/lotService'
 import {
   LOT_STATUSES,
@@ -23,6 +28,29 @@ import { formatPhp } from '../map/mapConfig'
 
 const columnHelper = createColumnHelper<StaffTableFeatures, Lot>()
 const EMPTY_LOTS: Lot[] = []
+
+function exportLotsCsv(rows: Lot[]) {
+  const header = ['Lot Code', 'Section', 'Block', 'Type', 'Dimensions', 'Price (PHP)', 'Status']
+  const dataRows = rows.map((l) => [
+    l.code,
+    l.section,
+    l.block,
+    l.type,
+    l.dimensions,
+    String(l.price),
+    l.status,
+  ])
+  const csv = [header, ...dataRows]
+    .map((line) => line.map((v) => `"${String(v).replaceAll('"', '""')}"`).join(','))
+    .join('\n')
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = 'mt-zion-lot-registry.csv'
+  link.click()
+  URL.revokeObjectURL(url)
+}
 
 interface LotQuickEditFormProps {
   lot: Lot
@@ -70,10 +98,10 @@ function LotQuickEditForm({ lot, onSaved, onCancel }: LotQuickEditFormProps) {
       noValidate
     >
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div>
+        <div className="flex flex-col gap-1.5">
           <label
             htmlFor="reg-lot-status"
-            className="block text-xs font-medium mb-1"
+            className="text-label-m"
             style={{ color: 'var(--color-ink-primary)' }}
           >
             Status
@@ -81,10 +109,11 @@ function LotQuickEditForm({ lot, onSaved, onCancel }: LotQuickEditFormProps) {
           <select
             id="reg-lot-status"
             {...register('status')}
-            className="w-full rounded-lg border px-3 py-2 text-sm outline-none cursor-pointer"
+            className="h-10 w-full rounded-[var(--radius-md)] border px-3 text-body-m outline-none cursor-pointer"
             style={{
-              backgroundColor: 'var(--color-surface-canvas)',
+              backgroundColor: 'var(--color-surface-card)',
               borderColor: 'var(--color-border-subtle)',
+              color: 'var(--color-ink-primary)',
             }}
           >
             {LOT_STATUSES.map((status) => (
@@ -95,21 +124,22 @@ function LotQuickEditForm({ lot, onSaved, onCancel }: LotQuickEditFormProps) {
           </select>
         </div>
 
-        <div>
+        <div className="flex flex-col gap-1.5">
           <label
             htmlFor="reg-lot-type"
-            className="block text-xs font-medium mb-1"
+            className="text-label-m"
             style={{ color: 'var(--color-ink-primary)' }}
           >
-            Lot Type
+            Type
           </label>
           <select
             id="reg-lot-type"
             {...register('type')}
-            className="w-full rounded-lg border px-3 py-2 text-sm outline-none cursor-pointer"
+            className="h-10 w-full rounded-[var(--radius-md)] border px-3 text-body-m outline-none cursor-pointer"
             style={{
-              backgroundColor: 'var(--color-surface-canvas)',
+              backgroundColor: 'var(--color-surface-card)',
               borderColor: 'var(--color-border-subtle)',
+              color: 'var(--color-ink-primary)',
             }}
           >
             {LOT_TYPES.map((type) => (
@@ -122,101 +152,42 @@ function LotQuickEditForm({ lot, onSaved, onCancel }: LotQuickEditFormProps) {
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div>
-          <label
-            htmlFor="reg-lot-price"
-            className="block text-xs font-medium mb-1"
-            style={{ color: 'var(--color-ink-primary)' }}
-          >
-            Price (PHP)
-          </label>
-          <input
-            id="reg-lot-price"
-            type="number"
-            step={1000}
-            min={1}
-            {...register('price', { valueAsNumber: true })}
-            className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
-            style={{
-              fontFamily: 'var(--font-mono)',
-              backgroundColor: 'var(--color-surface-canvas)',
-              borderColor: errors.price
-                ? 'var(--color-status-maintenance)'
-                : 'var(--color-border-subtle)',
-            }}
-          />
-          {errors.price && (
-            <p className="mt-1 text-xs" style={{ color: 'var(--color-status-maintenance)' }}>
-              {errors.price.message}
-            </p>
-          )}
-        </div>
-
-        <div>
-          <label
-            htmlFor="reg-lot-dimensions"
-            className="block text-xs font-medium mb-1"
-            style={{ color: 'var(--color-ink-primary)' }}
-          >
-            Dimensions
-          </label>
-          <input
-            id="reg-lot-dimensions"
-            type="text"
-            {...register('dimensions')}
-            className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
-            style={{
-              fontFamily: 'var(--font-mono)',
-              backgroundColor: 'var(--color-surface-canvas)',
-              borderColor: errors.dimensions
-                ? 'var(--color-status-maintenance)'
-                : 'var(--color-border-subtle)',
-            }}
-          />
-          {errors.dimensions && (
-            <p className="mt-1 text-xs" style={{ color: 'var(--color-status-maintenance)' }}>
-              {errors.dimensions.message}
-            </p>
-          )}
-        </div>
-      </div>
-
-      <div>
-        <label
-          htmlFor="reg-lot-notes"
-          className="block text-xs font-medium mb-1"
-          style={{ color: 'var(--color-ink-primary)' }}
-        >
-          Internal Staff Notes
-        </label>
-        <textarea
-          id="reg-lot-notes"
-          rows={3}
-          {...register('notes')}
-          placeholder="Maintenance or administrative notes…"
-          className="w-full rounded-lg border px-3 py-2 text-sm outline-none resize-none"
-          style={{
-            backgroundColor: 'var(--color-surface-canvas)',
-            borderColor: errors.notes
-              ? 'var(--color-status-maintenance)'
-              : 'var(--color-border-subtle)',
-          }}
+        <TextField
+          label="Price (PHP)"
+          type="number"
+          step={1000}
+          min={1}
+          error={errors.price?.message}
+          className="font-mono"
+          {...register('price', { valueAsNumber: true })}
         />
-        {errors.notes && (
-          <p className="mt-1 text-xs" style={{ color: 'var(--color-status-maintenance)' }}>
-            {errors.notes.message}
-          </p>
-        )}
+
+        <TextField
+          label="Dimensions"
+          type="text"
+          error={errors.dimensions?.message}
+          className="font-mono"
+          {...register('dimensions')}
+        />
       </div>
+
+      <TextArea
+        label="Internal Staff Notes"
+        rows={3}
+        placeholder="Maintenance or administrative notes…"
+        helperText="Not shown to customers."
+        error={errors.notes?.message}
+        {...register('notes')}
+      />
 
       {updateMutation.isError && (
         <p
           role="alert"
-          className="rounded-lg border px-3 py-2 text-xs"
+          className="rounded-[var(--radius-md)] border px-3 py-2 text-caption"
           style={{
-            backgroundColor: '#FBECEB',
-            borderColor: '#E9B9B5',
-            color: 'var(--color-status-maintenance)',
+            backgroundColor: 'var(--color-status-error-soft)',
+            borderColor: 'var(--color-lot-maintenance-border)',
+            color: 'var(--color-status-error)',
           }}
         >
           Failed to save lot updates. Please try again.
@@ -224,48 +195,27 @@ function LotQuickEditForm({ lot, onSaved, onCancel }: LotQuickEditFormProps) {
       )}
 
       <div className="flex items-center justify-end gap-2 pt-2">
-        <button
-          type="button"
-          onClick={onCancel}
-          className="rounded-xl border px-4 py-2 text-xs font-semibold cursor-pointer"
-          style={{
-            backgroundColor: 'var(--color-surface-card)',
-            borderColor: 'var(--color-border-subtle)',
-            color: 'var(--color-ink-secondary)',
-          }}
-        >
+        <Button kind="secondary" onClick={onCancel}>
           Cancel
-        </button>
-
-        <button
+        </Button>
+        <Button
           type="submit"
-          disabled={updateMutation.isPending}
-          className="inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold text-white cursor-pointer disabled:opacity-60"
-          style={{ backgroundColor: 'var(--color-brand-primary)' }}
+          loading={updateMutation.isPending}
+          leftIcon={<Save className="h-4 w-4" aria-hidden="true" />}
         >
-          {updateMutation.isPending ? (
-            <>
-              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-              <span>Saving…</span>
-            </>
-          ) : (
-            <>
-              <Save className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Save Changes</span>
-            </>
-          )}
-        </button>
+          Save Changes
+        </Button>
       </div>
     </form>
   )
 }
 
 export function LotRegistryPage() {
+  const { toast } = useToast()
   const [sectionFilter, setSectionFilter] = useState<string>('All')
   const [typeFilter, setTypeFilter] = useState<'All' | LotType>('All')
   const [statusFilter, setStatusFilter] = useState<'All' | LotStatus>('All')
   const [editingLot, setEditingLot] = useState<Lot | null>(null)
-  const [toastMessage, setToastMessage] = useState<string | null>(null)
 
   const {
     data: lots = EMPTY_LOTS,
@@ -294,76 +244,61 @@ export function LotRegistryPage() {
   const columns = useMemo(
     () =>
       columnHelper.columns([
-      columnHelper.accessor('code', {
-        header: 'Lot Code',
-        cell: (info) => (
-          <span
-            className="rounded px-2 py-0.5 text-xs font-semibold"
-            style={{
-              fontFamily: 'var(--font-mono)',
-              backgroundColor: 'var(--color-surface-subtle)',
-              color: 'var(--color-brand-primary)',
-            }}
-          >
-            {info.getValue()}
-          </span>
-        ),
-      }),
-      columnHelper.accessor('section', {
-        header: 'Section & Block',
-        cell: (info) => (
-          <div>
-            <p className="text-xs font-medium">{info.getValue()}</p>
-            <p className="text-[11px]" style={{ color: 'var(--color-ink-secondary)' }}>
-              {info.row.original.block}
-            </p>
-          </div>
-        ),
-      }),
-      columnHelper.accessor('type', {
-        header: 'Type',
-        cell: (info) => <span className="text-xs whitespace-nowrap">{info.getValue()}</span>,
-      }),
-      columnHelper.accessor('status', {
-        header: 'Status',
-        cell: (info) => <StatusBadge status={info.getValue()} size="sm" />,
-      }),
-      columnHelper.accessor('dimensions', {
-        header: 'Dimensions',
-        cell: (info) => (
-          <span className="text-xs whitespace-nowrap" style={{ fontFamily: 'var(--font-mono)' }}>
-            {info.getValue()}
-          </span>
-        ),
-      }),
-      columnHelper.accessor('price', {
-        header: 'Price',
-        cell: (info) => (
-          <span className="font-semibold tabular-nums" style={{ fontFamily: 'var(--font-mono)' }}>
-            {formatPhp(info.getValue())}
-          </span>
-        ),
-      }),
-      columnHelper.display({
-        id: 'actions',
-        header: 'Actions',
-        cell: (info) => (
-          <button
-            type="button"
-            onClick={() => setEditingLot(info.row.original)}
-            className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer"
-            style={{
-              backgroundColor: 'var(--color-surface-card)',
-              borderColor: 'var(--color-border-subtle)',
-              color: 'var(--color-brand-primary)',
-            }}
-          >
-            <Pencil className="h-3 w-3" aria-hidden="true" />
-            <span>Quick Edit</span>
-          </button>
-        ),
-      }),
-    ]),
+        columnHelper.accessor('code', {
+          header: 'Lot Code',
+          cell: (info) => (
+            <span
+              className="rounded-[var(--radius-sm)] px-2 py-0.5 text-mono-s font-semibold"
+              style={{
+                backgroundColor: 'var(--color-surface-subtle)',
+                color: 'var(--color-brand-primary)',
+              }}
+            >
+              {info.getValue()}
+            </span>
+          ),
+        }),
+        columnHelper.accessor('section', {
+          header: 'Section',
+          cell: (info) => <span className="text-body-s whitespace-nowrap">{info.getValue()}</span>,
+        }),
+        columnHelper.accessor('type', {
+          header: 'Type',
+          cell: (info) => <span className="text-body-s whitespace-nowrap">{info.getValue()}</span>,
+        }),
+        columnHelper.accessor('dimensions', {
+          header: 'Dimensions',
+          cell: (info) => (
+            <span className="text-mono-s whitespace-nowrap">{info.getValue()}</span>
+          ),
+        }),
+        columnHelper.accessor('price', {
+          header: 'Price',
+          cell: (info) => (
+            <span className="text-body-s font-semibold tabular-nums whitespace-nowrap">
+              {formatPhp(info.getValue())}
+            </span>
+          ),
+        }),
+        columnHelper.accessor('status', {
+          header: 'Status',
+          cell: (info) => <StatusBadge status={info.getValue()} size="sm" />,
+        }),
+        columnHelper.display({
+          id: 'actions',
+          header: 'Actions',
+          cell: (info) => (
+            <Button
+              size="sm"
+              kind="secondary"
+              leftIcon={<Pencil className="h-3.5 w-3.5" aria-hidden="true" />}
+              onClick={() => setEditingLot(info.row.original)}
+            >
+              Quick Edit
+            </Button>
+          ),
+        }),
+      ]),
     [],
   )
 
@@ -377,129 +312,100 @@ export function LotRegistryPage() {
   }
 
   return (
-    <div className="space-y-5">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <span
-            className="text-xs font-medium uppercase tracking-[0.14em]"
-            style={{ color: 'var(--color-brand-primary)' }}
-          >
-            Park Inventory
-          </span>
-          <h1
-            className="mt-1 text-2xl font-medium"
-            style={{
-              fontFamily: 'var(--font-display)',
-              color: 'var(--color-ink-primary)',
-            }}
-          >
+    <div className="space-y-6">
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="text-display-l" style={{ color: 'var(--color-ink-primary)' }}>
             Lot Registry
           </h1>
-          <p className="mt-0.5 text-sm" style={{ color: 'var(--color-ink-secondary)' }}>
-            Inspect and update lot classifications, dimensions, pricing, and status across all
-            parcels.
+          <p className="text-body-s" style={{ color: 'var(--color-ink-secondary)' }}>
+            {lots.length.toLocaleString('en-PH')} lots across {sectionOptions.length || 17}{' '}
+            lawns
           </p>
         </div>
 
-        <StaffToastBanner message={toastMessage} onDismiss={() => setToastMessage(null)} />
+        <Button
+          kind="secondary"
+          disabled={filteredLots.length === 0}
+          leftIcon={<Download className="h-4 w-4" aria-hidden="true" />}
+          onClick={() => {
+            exportLotsCsv(filteredLots)
+            toast({ type: 'success', title: 'Exported mt-zion-lot-registry.csv' })
+          }}
+        >
+          Export
+        </Button>
       </header>
 
       {isError && (
         <div
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4"
+          className="rounded-[var(--radius-xl)] border"
           style={{
-            backgroundColor: '#FBECEB',
-            borderColor: '#E9B9B5',
-            color: 'var(--color-status-maintenance)',
+            backgroundColor: 'var(--color-surface-card)',
+            borderColor: 'var(--color-border-subtle)',
           }}
         >
-          <span className="text-sm font-medium">Unable to load lot registry.</span>
-          <button
-            type="button"
-            onClick={() => void refetch()}
-            className="inline-flex items-center gap-1.5 rounded-lg border bg-white px-3 py-1.5 text-xs font-semibold cursor-pointer"
-            style={{
-              borderColor: '#E9B9B5',
-              color: 'var(--color-status-maintenance)',
-            }}
-          >
-            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Retry</span>
-          </button>
+          <DataState
+            kind="error"
+            title="Unable to load lot registry."
+            description="Check your connection, then try again."
+            actionLabel="Retry"
+            onAction={() => void refetch()}
+          />
         </div>
       )}
 
-      <DataTable
-        data={filteredLots}
-        columns={columns}
-        isLoading={isLoading}
-        searchPlaceholder="Search lot code, section, or notes…"
-        emptyMessage="No lots found in registry."
-        filteredEmptyMessage="No lots match the selected section, type, or status filters."
-        hasExternalFilters={hasExternalFilters}
-        onClearFilters={handleClearFilters}
-        pageSize={10}
-        filterSlot={
-          <>
-            <select
-              aria-label="Filter lots by section"
-              value={sectionFilter}
-              onChange={(e) => setSectionFilter(e.target.value)}
-              className="rounded-lg border px-2.5 py-1.5 text-xs sm:text-sm outline-none cursor-pointer"
-              style={{
-                backgroundColor: 'var(--color-surface-canvas)',
-                borderColor: 'var(--color-border-subtle)',
-              }}
-            >
-              <option value="All">All Sections</option>
-              {sectionOptions.map((sec) => (
-                <option key={sec} value={sec}>
-                  {sec}
-                </option>
-              ))}
-            </select>
+      {!isError && (
+        <DataTable
+          data={filteredLots}
+          columns={columns}
+          isLoading={isLoading}
+          searchPlaceholder="Search lot code"
+          emptyMessage="No lots found in registry."
+          filteredEmptyMessage="No lots match these filters. Try another section, or clear the filters."
+          hasExternalFilters={hasExternalFilters}
+          onClearFilters={handleClearFilters}
+          pageSize={10}
+          filterSlot={
+            <>
+              <FilterSelect
+                aria-label="Filter lots by section"
+                value={sectionFilter}
+                isActive={sectionFilter !== 'All'}
+                onChange={(e) => setSectionFilter(e.target.value)}
+                options={[
+                  { value: 'All', label: 'All Sections' },
+                  ...sectionOptions.map((sec) => ({ value: sec, label: sec })),
+                ]}
+              />
 
-            <select
-              aria-label="Filter lots by type"
-              value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value as 'All' | LotType)}
-              className="rounded-lg border px-2.5 py-1.5 text-xs sm:text-sm outline-none cursor-pointer"
-              style={{
-                backgroundColor: 'var(--color-surface-canvas)',
-                borderColor: 'var(--color-border-subtle)',
-              }}
-            >
-              <option value="All">All Types</option>
-              {LOT_TYPES.map((type) => (
-                <option key={type} value={type}>
-                  {type}
-                </option>
-              ))}
-            </select>
+              <FilterSelect
+                aria-label="Filter lots by status"
+                value={statusFilter}
+                isActive={statusFilter !== 'All'}
+                onChange={(e) => setStatusFilter(e.target.value as 'All' | LotStatus)}
+                options={[
+                  { value: 'All', label: 'All Statuses' },
+                  ...LOT_STATUSES.map((s) => ({ value: s, label: s })),
+                ]}
+              />
 
-            <select
-              aria-label="Filter lots by status"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as 'All' | LotStatus)}
-              className="rounded-lg border px-2.5 py-1.5 text-xs sm:text-sm outline-none cursor-pointer"
-              style={{
-                backgroundColor: 'var(--color-surface-canvas)',
-                borderColor: 'var(--color-border-subtle)',
-              }}
-            >
-              <option value="All">All Statuses</option>
-              {LOT_STATUSES.map((status) => (
-                <option key={status} value={status}>
-                  {status}
-                </option>
-              ))}
-            </select>
-          </>
-        }
-      />
+              <FilterSelect
+                aria-label="Filter lots by type"
+                value={typeFilter}
+                isActive={typeFilter !== 'All'}
+                onChange={(e) => setTypeFilter(e.target.value as 'All' | LotType)}
+                options={[
+                  { value: 'All', label: 'All Types' },
+                  ...LOT_TYPES.map((t) => ({ value: t, label: t })),
+                ]}
+              />
+            </>
+          }
+        />
+      )}
 
-      <StaffModal
+      <Modal
         open={Boolean(editingLot)}
         title={editingLot ? `Quick Edit · ${editingLot.code}` : 'Quick Edit Lot'}
         subtitle={editingLot ? `${editingLot.section} (${editingLot.block})` : undefined}
@@ -512,11 +418,15 @@ export function LotRegistryPage() {
             onCancel={() => setEditingLot(null)}
             onSaved={(updated) => {
               setEditingLot(null)
-              setToastMessage(`Saved changes to ${updated.code}.`)
+              toast({
+                type: 'success',
+                title: 'Lot updated',
+                description: `${updated.code} is now ${updated.status}. The Map Editor and customer map are updated.`,
+              })
             }}
           />
         )}
-      </StaffModal>
+      </Modal>
     </div>
   )
 }

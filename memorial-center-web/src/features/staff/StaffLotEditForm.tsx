@@ -1,7 +1,10 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Loader2, Save } from 'lucide-react'
+import { Save } from 'lucide-react'
 import { useForm } from 'react-hook-form'
+import { Button } from '../../components/ui/Button'
+import { TextArea } from '../../components/ui/TextArea'
+import { TextField } from '../../components/ui/TextField'
 import { lotService } from '../../services/lotService'
 import {
   LOT_STATUSES,
@@ -21,6 +24,7 @@ export function StaffLotEditForm({ lot, onSaved }: StaffLotEditFormProps) {
   const {
     register,
     handleSubmit,
+    reset,
     formState: { errors, isDirty },
   } = useForm<StaffLotEditValues>({
     resolver: zodResolver(StaffLotEditSchema),
@@ -47,29 +51,23 @@ export function StaffLotEditForm({ lot, onSaved }: StaffLotEditFormProps) {
   return (
     <form
       onSubmit={(e) => void handleSubmit((values) => updateMutation.mutate(values))(e)}
-      className="space-y-3"
+      className="space-y-3.5"
       noValidate
     >
       <div className="flex items-center justify-between">
-        <h3 className="text-sm font-semibold" style={{ color: 'var(--color-ink-primary)' }}>
+        <h3 className="text-heading-m" style={{ color: 'var(--color-ink-primary)' }}>
           Edit Lot Record
         </h3>
-        <span
-          className="text-[11px] font-medium"
-          style={{
-            fontFamily: 'var(--font-mono)',
-            color: 'var(--color-ink-secondary)',
-          }}
-        >
+        <span className="text-mono-s" style={{ color: 'var(--color-ink-secondary)' }}>
           {lot.code}
         </span>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-        <div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="flex flex-col gap-1.5">
           <label
             htmlFor="staff-lot-status"
-            className="block text-xs font-medium mb-1"
+            className="text-label-m"
             style={{ color: 'var(--color-ink-primary)' }}
           >
             Status
@@ -77,7 +75,7 @@ export function StaffLotEditForm({ lot, onSaved }: StaffLotEditFormProps) {
           <select
             id="staff-lot-status"
             {...register('status')}
-            className="w-full rounded-lg border px-2.5 py-2 text-xs outline-none cursor-pointer"
+            className="h-10 w-full rounded-[var(--radius-md)] border px-3 text-body-s outline-none cursor-pointer"
             style={{
               backgroundColor: 'var(--color-surface-card)',
               borderColor: 'var(--color-border-subtle)',
@@ -92,99 +90,56 @@ export function StaffLotEditForm({ lot, onSaved }: StaffLotEditFormProps) {
           </select>
         </div>
 
-        <div>
-          <label
-            htmlFor="staff-lot-price"
-            className="block text-xs font-medium mb-1"
-            style={{ color: 'var(--color-ink-primary)' }}
-          >
-            Price (PHP)
-          </label>
-          <input
-            id="staff-lot-price"
-            type="number"
-            step={1000}
-            min={1}
-            {...register('price', { valueAsNumber: true })}
-            className="w-full rounded-lg border px-2.5 py-2 text-xs outline-none"
-            style={{
-              fontFamily: 'var(--font-mono)',
-              backgroundColor: 'var(--color-surface-card)',
-              borderColor: errors.price
-                ? 'var(--color-status-maintenance)'
-                : 'var(--color-border-subtle)',
-              color: 'var(--color-ink-primary)',
-            }}
-          />
-          {errors.price && (
-            <p className="mt-1 text-[11px]" style={{ color: 'var(--color-status-maintenance)' }}>
-              {errors.price.message}
-            </p>
-          )}
-        </div>
+        <TextField
+          label="Price (PHP)"
+          type="number"
+          step={1000}
+          min={1}
+          error={errors.price?.message}
+          className="font-mono"
+          {...register('price', { valueAsNumber: true })}
+        />
       </div>
 
-      <div>
-        <label
-          htmlFor="staff-lot-notes"
-          className="block text-xs font-medium mb-1"
-          style={{ color: 'var(--color-ink-primary)' }}
-        >
-          Internal Staff Notes
-        </label>
-        <textarea
-          id="staff-lot-notes"
-          rows={2}
-          {...register('notes')}
-          placeholder="Optional maintenance or sales notes…"
-          className="w-full rounded-lg border px-2.5 py-2 text-xs outline-none resize-none"
-          style={{
-            backgroundColor: 'var(--color-surface-card)',
-            borderColor: errors.notes
-              ? 'var(--color-status-maintenance)'
-              : 'var(--color-border-subtle)',
-            color: 'var(--color-ink-primary)',
-          }}
-        />
-        {errors.notes && (
-          <p className="mt-1 text-[11px]" style={{ color: 'var(--color-status-maintenance)' }}>
-            {errors.notes.message}
-          </p>
-        )}
-      </div>
+      <TextArea
+        label="Notes"
+        rows={2}
+        placeholder="Optional maintenance or sales notes…"
+        helperText="Not shown to customers."
+        error={errors.notes?.message}
+        {...register('notes')}
+      />
 
       {updateMutation.isError && (
         <p
           role="alert"
-          className="rounded-lg border px-2.5 py-2 text-xs"
+          className="rounded-[var(--radius-md)] border px-3 py-2 text-caption"
           style={{
-            backgroundColor: '#FBECEB',
-            borderColor: '#E9B9B5',
-            color: 'var(--color-status-maintenance)',
+            backgroundColor: 'var(--color-status-error-soft)',
+            borderColor: 'var(--color-lot-maintenance-border)',
+            color: 'var(--color-status-error)',
           }}
         >
           Failed to save lot changes. Please try again.
         </p>
       )}
 
-      <button
-        type="submit"
-        disabled={updateMutation.isPending || !isDirty}
-        className="inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold text-white transition-colors cursor-pointer disabled:opacity-55"
-        style={{ backgroundColor: 'var(--color-brand-primary)' }}
-      >
-        {updateMutation.isPending ? (
-          <>
-            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-            <span>Saving Changes…</span>
-          </>
-        ) : (
-          <>
-            <Save className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Save Lot Changes</span>
-          </>
+      <div className="flex items-center gap-2 pt-1">
+        {isDirty && (
+          <Button kind="secondary" size="sm" onClick={() => reset()}>
+            Cancel
+          </Button>
         )}
-      </button>
+        <Button
+          type="submit"
+          fullWidth
+          disabled={!isDirty}
+          loading={updateMutation.isPending}
+          leftIcon={<Save className="h-4 w-4" aria-hidden="true" />}
+        >
+          Save Changes
+        </Button>
+      </div>
     </form>
   )
 }

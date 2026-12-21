@@ -1,13 +1,17 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createColumnHelper } from '@tanstack/react-table'
-import { CreditCard, Loader2, Receipt, RefreshCw } from 'lucide-react'
+import { CreditCard, Download, Plus, Receipt } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { DataTable } from '../../components/DataTable'
 import type { StaffTableFeatures } from '../../components/dataTableConfig'
-import { StaffModal } from '../../components/StaffModal'
-import { StaffToastBanner } from '../../components/StaffToastBanner'
+import { Button } from '../../components/ui/Button'
+import { DataState } from '../../components/ui/DataState'
+import { FilterSelect } from '../../components/ui/FilterSelect'
+import { Modal } from '../../components/ui/Modal'
+import { TextField } from '../../components/ui/TextField'
+import { useToast } from '../../components/ui/toastContext'
 import { inquiryService } from '../../services/inquiryService'
 import { lotService } from '../../services/lotService'
 import { paymentService } from '../../services/paymentService'
@@ -16,6 +20,7 @@ import {
   RecordPaymentFormSchema,
   type Inquiry,
   type Lot,
+  type PaymentMethod,
   type PaymentRecord,
   type RecordPaymentFormValues,
 } from '../../types/schemas'
@@ -26,6 +31,28 @@ const columnHelper = createColumnHelper<StaffTableFeatures, PaymentRecord>()
 const EMPTY_INQUIRIES: Inquiry[] = []
 const EMPTY_LOTS: Lot[] = []
 const EMPTY_PAYMENTS: PaymentRecord[] = []
+
+function exportPaymentsCsv(rows: PaymentRecord[]) {
+  const header = ['Date', 'Receipt #', 'Lot Code', 'Amount (PHP)', 'Method', 'Recorded By']
+  const dataRows = rows.map((p) => [
+    p.createdAt,
+    p.receiptNumber,
+    p.lotCode,
+    p.amount.toFixed(2),
+    p.method,
+    p.recordedBy,
+  ])
+  const csv = [header, ...dataRows]
+    .map((line) => line.map((v) => `"${String(v).replaceAll('"', '""')}"`).join(','))
+    .join('\n')
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = 'mt-zion-payments.csv'
+  link.click()
+  URL.revokeObjectURL(url)
+}
 
 interface RecordPaymentModalFormProps {
   inquiry: Inquiry
@@ -75,6 +102,7 @@ function RecordPaymentModalForm({
         queryClient.invalidateQueries({ queryKey: ['payments'] }),
         queryClient.invalidateQueries({ queryKey: ['inquiries'] }),
         queryClient.invalidateQueries({ queryKey: ['lots'] }),
+        queryClient.invalidateQueries({ queryKey: ['account'] }),
       ])
       onRecorded(created)
     },
@@ -87,59 +115,37 @@ function RecordPaymentModalForm({
       noValidate
     >
       <div
-        className="rounded-xl border p-3.5 text-xs space-y-1"
+        className="rounded-[var(--radius-lg)] border p-3.5 text-body-s space-y-1.5"
         style={{
           backgroundColor: 'var(--color-surface-subtle)',
           borderColor: 'var(--color-border-subtle)',
         }}
       >
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <span style={{ color: 'var(--color-ink-secondary)' }}>Customer</span>
           <span className="font-semibold">{inquiry.customerName}</span>
         </div>
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <span style={{ color: 'var(--color-ink-secondary)' }}>Lot Code</span>
-          <span className="font-semibold" style={{ fontFamily: 'var(--font-mono)' }}>
-            {inquiry.lotCode}
-          </span>
+          <span className="text-mono-s font-semibold">{inquiry.lotCode}</span>
         </div>
       </div>
 
-      <div>
-        <label
-          htmlFor="pay-amount"
-          className="block text-xs font-medium mb-1"
-          style={{ color: 'var(--color-ink-primary)' }}
-        >
-          Amount (PHP)
-        </label>
-        <input
-          id="pay-amount"
-          type="number"
-          step={100}
-          min={1}
-          {...register('amount', { valueAsNumber: true })}
-          className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
-          style={{
-            fontFamily: 'var(--font-mono)',
-            backgroundColor: 'var(--color-surface-canvas)',
-            borderColor: errors.amount
-              ? 'var(--color-status-maintenance)'
-              : 'var(--color-border-subtle)',
-          }}
-        />
-        {errors.amount && (
-          <p className="mt-1 text-xs" style={{ color: 'var(--color-status-maintenance)' }}>
-            {errors.amount.message}
-          </p>
-        )}
-      </div>
+      <TextField
+        label="Amount (PHP)"
+        type="number"
+        step={100}
+        min={1}
+        error={errors.amount?.message}
+        className="font-mono"
+        {...register('amount', { valueAsNumber: true })}
+      />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div>
+        <div className="flex flex-col gap-1.5">
           <label
             htmlFor="pay-method"
-            className="block text-xs font-medium mb-1"
+            className="text-label-m"
             style={{ color: 'var(--color-ink-primary)' }}
           >
             Payment Method
@@ -147,10 +153,11 @@ function RecordPaymentModalForm({
           <select
             id="pay-method"
             {...register('method')}
-            className="w-full rounded-lg border px-3 py-2 text-sm outline-none cursor-pointer"
+            className="h-10 w-full rounded-[var(--radius-md)] border px-3 text-body-m outline-none cursor-pointer"
             style={{
-              backgroundColor: 'var(--color-surface-canvas)',
+              backgroundColor: 'var(--color-surface-card)',
               borderColor: 'var(--color-border-subtle)',
+              color: 'var(--color-ink-primary)',
             }}
           >
             {PAYMENT_METHODS.map((method) => (
@@ -161,43 +168,23 @@ function RecordPaymentModalForm({
           </select>
         </div>
 
-        <div>
-          <label
-            htmlFor="pay-receipt"
-            className="block text-xs font-medium mb-1"
-            style={{ color: 'var(--color-ink-primary)' }}
-          >
-            Receipt Number
-          </label>
-          <input
-            id="pay-receipt"
-            type="text"
-            {...register('receiptNumber')}
-            className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
-            style={{
-              fontFamily: 'var(--font-mono)',
-              backgroundColor: 'var(--color-surface-canvas)',
-              borderColor: errors.receiptNumber
-                ? 'var(--color-status-maintenance)'
-                : 'var(--color-border-subtle)',
-            }}
-          />
-          {errors.receiptNumber && (
-            <p className="mt-1 text-xs" style={{ color: 'var(--color-status-maintenance)' }}>
-              {errors.receiptNumber.message}
-            </p>
-          )}
-        </div>
+        <TextField
+          label="Receipt Number"
+          type="text"
+          error={errors.receiptNumber?.message}
+          className="font-mono"
+          {...register('receiptNumber')}
+        />
       </div>
 
       {recordMutation.isError && (
         <p
           role="alert"
-          className="rounded-lg border px-3 py-2 text-xs"
+          className="rounded-[var(--radius-md)] border px-3 py-2 text-caption"
           style={{
-            backgroundColor: '#FBECEB',
-            borderColor: '#E9B9B5',
-            color: 'var(--color-status-maintenance)',
+            backgroundColor: 'var(--color-status-error-soft)',
+            borderColor: 'var(--color-lot-maintenance-border)',
+            color: 'var(--color-status-error)',
           }}
         >
           Failed to record payment. Please try again.
@@ -205,37 +192,16 @@ function RecordPaymentModalForm({
       )}
 
       <div className="flex items-center justify-end gap-2 pt-2">
-        <button
-          type="button"
-          onClick={onCancel}
-          className="rounded-xl border px-4 py-2 text-xs font-semibold cursor-pointer"
-          style={{
-            backgroundColor: 'var(--color-surface-card)',
-            borderColor: 'var(--color-border-subtle)',
-            color: 'var(--color-ink-secondary)',
-          }}
-        >
+        <Button kind="secondary" onClick={onCancel}>
           Cancel
-        </button>
-
-        <button
+        </Button>
+        <Button
           type="submit"
-          disabled={recordMutation.isPending}
-          className="inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold text-white cursor-pointer disabled:opacity-60"
-          style={{ backgroundColor: 'var(--color-brand-primary)' }}
+          loading={recordMutation.isPending}
+          leftIcon={<Receipt className="h-4 w-4" aria-hidden="true" />}
         >
-          {recordMutation.isPending ? (
-            <>
-              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-              <span>Recording…</span>
-            </>
-          ) : (
-            <>
-              <Receipt className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Confirm Payment</span>
-            </>
-          )}
-        </button>
+          Confirm Payment
+        </Button>
       </div>
     </form>
   )
@@ -243,8 +209,9 @@ function RecordPaymentModalForm({
 
 export function PaymentsPage() {
   const { user } = useAuth()
+  const { toast } = useToast()
   const [selectedInquiry, setSelectedInquiry] = useState<Inquiry | null>(null)
-  const [toastMessage, setToastMessage] = useState<string | null>(null)
+  const [methodFilter, setMethodFilter] = useState<'All' | PaymentMethod>('All')
 
   const inquiriesQuery = useQuery({
     queryKey: ['inquiries'],
@@ -267,9 +234,7 @@ export function PaymentsPage() {
 
   const lotsById = useMemo(() => {
     const map = new Map<string, Lot>()
-    for (const lot of lots) {
-      map.set(lot.id, lot)
-    }
+    for (const lot of lots) map.set(lot.id, lot)
     return map
   }, [lots])
 
@@ -281,70 +246,68 @@ export function PaymentsPage() {
     [inquiries],
   )
 
-  const sortedPayments = useMemo(
-    () => [...payments].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
-    [payments],
-  )
+  const filteredPayments = useMemo(() => {
+    const sorted = [...payments].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    if (methodFilter === 'All') return sorted
+    return sorted.filter((p) => p.method === methodFilter)
+  }, [payments, methodFilter])
 
-  const nextReceiptNumber = `MHZ-2026-${String(payments.length + 1).padStart(4, '0')}`
+  const nextReceiptNumber = `OR-${String(4829 + payments.length).padStart(7, '0')}`
 
   const columns = useMemo(
     () =>
       columnHelper.columns([
-      columnHelper.accessor('receiptNumber', {
-        header: 'Receipt #',
-        cell: (info) => (
-          <span
-            className="rounded px-2 py-0.5 text-xs font-semibold"
-            style={{
-              fontFamily: 'var(--font-mono)',
-              backgroundColor: 'var(--color-brand-accent-soft)',
-              color: 'var(--color-ink-primary)',
-            }}
-          >
-            {info.getValue()}
-          </span>
-        ),
-      }),
-      columnHelper.accessor('lotCode', {
-        header: 'Lot Code',
-        cell: (info) => (
-          <span
-            className="text-xs font-semibold"
-            style={{
-              fontFamily: 'var(--font-mono)',
-              color: 'var(--color-brand-primary)',
-            }}
-          >
-            {info.getValue()}
-          </span>
-        ),
-      }),
-      columnHelper.accessor('amount', {
-        header: 'Amount',
-        cell: (info) => (
-          <span className="font-semibold tabular-nums" style={{ fontFamily: 'var(--font-mono)' }}>
-            {formatPhp(info.getValue())}
-          </span>
-        ),
-      }),
-      columnHelper.accessor('method', {
-        header: 'Method',
-        cell: (info) => <span className="text-xs">{info.getValue()}</span>,
-      }),
-      columnHelper.accessor('recordedBy', {
-        header: 'Recorded By',
-        cell: (info) => <span className="text-xs">{info.getValue()}</span>,
-      }),
-      columnHelper.accessor('createdAt', {
-        header: 'Date',
-        cell: (info) => (
-          <span className="text-xs whitespace-nowrap" style={{ color: 'var(--color-ink-secondary)' }}>
-            {new Date(info.getValue()).toLocaleDateString('en-PH')}
-          </span>
-        ),
-      }),
-    ]),
+        columnHelper.accessor('createdAt', {
+          header: 'Date',
+          cell: (info) => (
+            <span className="text-caption whitespace-nowrap" style={{ color: 'var(--color-ink-secondary)' }}>
+              {new Date(info.getValue()).toLocaleDateString('en-PH', {
+                day: 'numeric',
+                month: 'short',
+                year: 'numeric',
+              })}
+            </span>
+          ),
+        }),
+        columnHelper.accessor('receiptNumber', {
+          header: 'Receipt #',
+          cell: (info) => (
+            <span
+              className="rounded-[var(--radius-sm)] px-2 py-0.5 text-mono-s font-semibold"
+              style={{
+                backgroundColor: 'var(--color-brand-accent-soft)',
+                color: 'var(--color-brand-accent-ink)',
+              }}
+            >
+              {info.getValue()}
+            </span>
+          ),
+        }),
+        columnHelper.accessor('lotCode', {
+          header: 'Lot Code',
+          cell: (info) => (
+            <span className="text-mono-s font-semibold" style={{ color: 'var(--color-brand-primary)' }}>
+              {info.getValue()}
+            </span>
+          ),
+        }),
+        columnHelper.accessor('amount', {
+          header: 'Amount',
+          cell: (info) => (
+            <span className="text-body-s font-semibold tabular-nums">
+              {formatPhp(info.getValue())}
+            </span>
+          ),
+        }),
+        columnHelper.accessor('method', {
+          header: 'Method',
+          cell: (info) => <span className="text-body-s">{info.getValue()}</span>,
+        }),
+        columnHelper.accessor('recordedBy', {
+          header: 'Recorded By',
+          cell: (info) => <span className="text-body-s">{info.getValue()}</span>,
+        }),
+      ]),
     [],
   )
 
@@ -358,173 +321,191 @@ export function PaymentsPage() {
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <span
-            className="text-xs font-medium uppercase tracking-[0.14em]"
-            style={{ color: 'var(--color-brand-primary)' }}
-          >
-            Cashier & Billing
-          </span>
-          <h1
-            className="mt-1 text-2xl font-medium"
-            style={{
-              fontFamily: 'var(--font-display)',
-              color: 'var(--color-ink-primary)',
-            }}
-          >
-            Payments & Receipts
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="text-display-l" style={{ color: 'var(--color-ink-primary)' }}>
+            Payments
           </h1>
-          <p className="mt-0.5 text-sm" style={{ color: 'var(--color-ink-secondary)' }}>
-            Settle approved lot holds to mark lots as Sold and review recorded payment receipts.
+          <p className="text-body-s" style={{ color: 'var(--color-ink-secondary)' }}>
+            Official receipts recorded at the park office
           </p>
         </div>
 
-        <StaffToastBanner message={toastMessage} onDismiss={() => setToastMessage(null)} />
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            kind="secondary"
+            disabled={filteredPayments.length === 0}
+            leftIcon={<Download className="h-4 w-4" aria-hidden="true" />}
+            onClick={() => {
+              exportPaymentsCsv(filteredPayments)
+              toast({ type: 'success', title: 'Exported mt-zion-payments.csv' })
+            }}
+          >
+            Export
+          </Button>
+
+          <Button
+            kind="primary"
+            leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
+            onClick={() => {
+              if (awaitingPayment.length > 0) {
+                setSelectedInquiry(awaitingPayment[0])
+              } else {
+                toast({
+                  type: 'info',
+                  title: 'No approved holds waiting',
+                  description: 'Approve a hold in Inquiry Queue before recording a payment.',
+                })
+              }
+            }}
+          >
+            Record Payment
+          </Button>
+        </div>
       </header>
 
       {hasError && (
         <div
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4"
+          className="rounded-[var(--radius-xl)] border"
           style={{
-            backgroundColor: '#FBECEB',
-            borderColor: '#E9B9B5',
-            color: 'var(--color-status-maintenance)',
+            backgroundColor: 'var(--color-surface-card)',
+            borderColor: 'var(--color-border-subtle)',
           }}
         >
-          <span className="text-sm font-medium">Unable to load payment records.</span>
-          <button
-            type="button"
-            onClick={handleRetryAll}
-            className="inline-flex items-center gap-1.5 rounded-lg border bg-white px-3 py-1.5 text-xs font-semibold cursor-pointer"
-            style={{
-              borderColor: '#E9B9B5',
-              color: 'var(--color-status-maintenance)',
-            }}
-          >
-            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Retry</span>
-          </button>
+          <DataState
+            kind="error"
+            title="Unable to load payment records."
+            description="Check your connection, then try again."
+            actionLabel="Retry"
+            onAction={handleRetryAll}
+          />
         </div>
       )}
 
       {/* Awaiting Payment */}
-      <section aria-labelledby="awaiting-payment-heading" className="space-y-3">
-        <div className="flex items-center justify-between">
+      {!hasError && (
+        <section aria-labelledby="awaiting-payment-heading" className="space-y-3">
           <h2
             id="awaiting-payment-heading"
-            className="text-base font-semibold"
+            className="text-heading-m"
             style={{ color: 'var(--color-ink-primary)' }}
           >
             Awaiting Payment ({awaitingPayment.length})
           </h2>
-        </div>
 
-        {inquiriesQuery.isLoading ? (
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {[1, 2].map((idx) => (
-              <div
-                key={idx}
-                className="h-28 animate-pulse rounded-xl border p-4"
-                style={{
-                  backgroundColor: 'var(--color-surface-card)',
-                  borderColor: 'var(--color-border-subtle)',
-                }}
-              />
-            ))}
-          </div>
-        ) : awaitingPayment.length === 0 ? (
-          <div
-            className="rounded-xl border p-6 text-center text-xs sm:text-sm"
-            style={{
-              backgroundColor: 'var(--color-surface-card)',
-              borderColor: 'var(--color-border-subtle)',
-              color: 'var(--color-ink-secondary)',
-            }}
-          >
-            No approved holds are currently awaiting payment.
-          </div>
-        ) : (
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {awaitingPayment.map((inq) => {
-              const linkedLot = lotsById.get(inq.lotId)
-              const price = linkedLot?.price ?? 95000
-
-              return (
+          {inquiriesQuery.isLoading ? (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {[1, 2].map((idx) => (
                 <div
-                  key={inq.id}
-                  className="flex flex-col justify-between rounded-xl border p-4 shadow-xs"
-                  style={{
-                    backgroundColor: 'var(--color-surface-card)',
-                    borderColor: 'var(--color-border-subtle)',
-                  }}
-                >
-                  <div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span
-                        className="rounded px-2 py-0.5 text-xs font-semibold"
-                        style={{
-                          fontFamily: 'var(--font-mono)',
-                          backgroundColor: 'var(--color-surface-subtle)',
-                          color: 'var(--color-brand-primary)',
-                        }}
-                      >
-                        {inq.lotCode}
-                      </span>
-                      <span
-                        className="text-sm font-semibold tabular-nums"
-                        style={{ fontFamily: 'var(--font-mono)' }}
-                      >
-                        {formatPhp(price)}
-                      </span>
+                  key={idx}
+                  className="h-28 animate-pulse rounded-[var(--radius-xl)] border bg-[var(--color-surface-subtle)]/50"
+                  style={{ borderColor: 'var(--color-border-subtle)' }}
+                />
+              ))}
+            </div>
+          ) : awaitingPayment.length === 0 ? (
+            <div
+              className="rounded-[var(--radius-xl)] border p-6 text-center text-body-s"
+              style={{
+                backgroundColor: 'var(--color-surface-card)',
+                borderColor: 'var(--color-border-subtle)',
+                color: 'var(--color-ink-secondary)',
+              }}
+            >
+              No approved holds are currently awaiting payment.
+            </div>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {awaitingPayment.map((inq) => {
+                const linkedLot = lotsById.get(inq.lotId)
+                const price = linkedLot?.price ?? 95000
+
+                return (
+                  <div
+                    key={inq.id}
+                    className="flex flex-col justify-between gap-4 rounded-[var(--radius-xl)] border p-4"
+                    style={{
+                      backgroundColor: 'var(--color-surface-card)',
+                      borderColor: 'var(--color-border-subtle)',
+                      boxShadow: 'var(--shadow-card)',
+                    }}
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className="rounded-[var(--radius-sm)] px-2 py-0.5 text-mono-s font-semibold"
+                          style={{
+                            backgroundColor: 'var(--color-surface-subtle)',
+                            color: 'var(--color-brand-primary)',
+                          }}
+                        >
+                          {inq.lotCode}
+                        </span>
+                        <span className="text-label-m font-semibold tabular-nums">
+                          {formatPhp(price)}
+                        </span>
+                      </div>
+                      <p className="mt-2.5 text-label-m font-semibold">{inq.customerName}</p>
+                      <p className="text-caption" style={{ color: 'var(--color-ink-secondary)' }}>
+                        {inq.customerEmail} · {inq.customerPhone}
+                      </p>
                     </div>
 
-                    <p className="mt-2.5 text-sm font-semibold">{inq.customerName}</p>
-                    <p className="text-xs" style={{ color: 'var(--color-ink-secondary)' }}>
-                      {inq.customerEmail} · {inq.customerPhone}
-                    </p>
+                    <Button
+                      fullWidth
+                      size="sm"
+                      leftIcon={<CreditCard className="h-3.5 w-3.5" aria-hidden="true" />}
+                      onClick={() => setSelectedInquiry(inq)}
+                    >
+                      Record Payment
+                    </Button>
                   </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setSelectedInquiry(inq)}
-                    className="mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold text-white cursor-pointer"
-                    style={{ backgroundColor: 'var(--color-brand-primary)' }}
-                  >
-                    <CreditCard className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Record Payment</span>
-                  </button>
-                </div>
-              )
-            })}
-          </div>
-        )}
-      </section>
+                )
+              })}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Recorded Payments History */}
-      <section aria-labelledby="payment-history-heading" className="space-y-3">
-        <h2
-          id="payment-history-heading"
-          className="text-base font-semibold"
-          style={{ color: 'var(--color-ink-primary)' }}
-        >
-          Recorded Payments History
-        </h2>
+      {!hasError && (
+        <section aria-labelledby="payment-history-heading" className="space-y-3">
+          <h2
+            id="payment-history-heading"
+            className="text-heading-m"
+            style={{ color: 'var(--color-ink-primary)' }}
+          >
+            Recorded Payments History
+          </h2>
 
-        <DataTable
-          data={sortedPayments}
-          columns={columns}
-          isLoading={paymentsQuery.isLoading}
-          searchPlaceholder="Search receipt #, lot code, or cashier…"
-          emptyMessage="No payments have been recorded yet."
-        />
-      </section>
+          <DataTable
+            data={filteredPayments}
+            columns={columns}
+            isLoading={paymentsQuery.isLoading}
+            searchPlaceholder="Search customer, lot or OR no."
+            emptyMessage="Payments you record from approved holds and installments will appear here."
+            hasExternalFilters={methodFilter !== 'All'}
+            onClearFilters={() => setMethodFilter('All')}
+            filterSlot={
+              <FilterSelect
+                aria-label="Filter payments by method"
+                value={methodFilter}
+                isActive={methodFilter !== 'All'}
+                onChange={(e) => setMethodFilter(e.target.value as 'All' | PaymentMethod)}
+                options={[
+                  { value: 'All', label: 'All Methods' },
+                  ...PAYMENT_METHODS.map((m) => ({ value: m, label: m })),
+                ]}
+              />
+            }
+          />
+        </section>
+      )}
 
-      <StaffModal
+      <Modal
         open={Boolean(selectedInquiry)}
-        title="Record Lot Payment"
-        subtitle="Logs receipt, marks inquiry Completed, and updates lot status to Sold."
+        title="Record Payment"
+        subtitle="Logs the Official Receipt, marks the inquiry Completed, and updates the lot to Sold."
         onClose={() => setSelectedInquiry(null)}
       >
         {selectedInquiry && (
@@ -537,13 +518,15 @@ export function PaymentsPage() {
             onCancel={() => setSelectedInquiry(null)}
             onRecorded={(payment) => {
               setSelectedInquiry(null)
-              setToastMessage(
-                `Recorded ${formatPhp(payment.amount)} (${payment.receiptNumber}) — ${payment.lotCode} is now Sold.`,
-              )
+              toast({
+                type: 'success',
+                title: 'Payment recorded',
+                description: `${formatPhp(payment.amount)} (${payment.receiptNumber}) — ${payment.lotCode} is now Sold.`,
+              })
             }}
           />
         )}
-      </StaffModal>
+      </Modal>
     </div>
   )
 }

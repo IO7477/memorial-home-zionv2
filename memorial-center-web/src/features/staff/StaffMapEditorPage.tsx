@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { Eye } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { StaffToastBanner } from '../../components/StaffToastBanner'
+import { useToast } from '../../components/ui/toastContext'
 import { lotService } from '../../services/lotService'
 import { sectionService } from '../../services/sectionService'
 import type { Lot } from '../../types/schemas'
@@ -13,11 +13,10 @@ import { CAN_EDIT_MAP_LOTS, hasStaffAccess } from './staffPermissions'
 
 export function StaffMapEditorPage() {
   const { user } = useAuth()
+  const { toast } = useToast()
   const [searchParams, setSearchParams] = useSearchParams()
   const sectionParam = searchParams.get('section')
   const highlightedLotId = searchParams.get('lot')
-
-  const [savedNotice, setSavedNotice] = useState<string | null>(null)
 
   const canEdit = hasStaffAccess(user?.role, CAN_EDIT_MAP_LOTS)
 
@@ -34,7 +33,6 @@ export function StaffMapEditorPage() {
 
   const activeSectionId = useMemo(() => {
     if (sectionParam) {
-      // "Coming soon" sections have no lot blueprint yet: stay on the overview
       const target = sectionsQuery.data?.find((s) => s.id === sectionParam)
       return target && !target.isDigitized ? null : sectionParam
     }
@@ -48,15 +46,19 @@ export function StaffMapEditorPage() {
     if (!canEdit) {
       return (
         <div
-          className="flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-medium"
+          className="flex items-center gap-2 rounded-[var(--radius-xl)] border px-3.5 py-3 text-caption font-medium"
           style={{
             backgroundColor: 'var(--color-brand-accent-soft)',
             borderColor: 'var(--color-border-subtle)',
             color: 'var(--color-ink-primary)',
           }}
         >
-          <Eye className="h-4 w-4 shrink-0" style={{ color: 'var(--color-brand-accent)' }} />
-          <span>View-only access for {user?.role} role</span>
+          <Eye
+            className="h-4 w-4 shrink-0"
+            style={{ color: 'var(--color-brand-accent-ink)' }}
+            aria-hidden="true"
+          />
+          <span>View only. Ask a Manager to change this lot’s status or price.</span>
         </div>
       )
     }
@@ -66,40 +68,44 @@ export function StaffMapEditorPage() {
         key={`${lot.id}-${lot.status}-${lot.price}-${lot.notes ?? ''}`}
         lot={lot}
         onSaved={(updated) => {
-          setSavedNotice(`Updated ${updated.code} (${updated.status}).`)
+          toast({
+            type: 'success',
+            title: 'Lot updated',
+            description: `${updated.code} is now ${updated.status}. The Lot Registry and customer map are updated.`,
+          })
         }}
       />
     )
   }
 
   return (
-    <div className="space-y-3">
-      {!activeSectionId ? (
-        <header className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <h1
-              className="text-xl font-medium"
-              style={{
-                fontFamily: 'var(--font-display)',
-                color: 'var(--color-ink-primary)',
-              }}
-            >
-              {canEdit ? 'Park Overview & Map Editor' : 'Park Overview (View Only)'}
+    <div className="space-y-4">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-display-l" style={{ color: 'var(--color-ink-primary)' }}>
+              Map Editor
             </h1>
-            <p className="text-xs sm:text-sm" style={{ color: 'var(--color-ink-secondary)' }}>
-              Select a digitized section to inspect or edit individual lots.
-            </p>
+            {!canEdit && (
+              <span
+                className="rounded-full border px-2.5 py-0.5 text-caption font-semibold"
+                style={{
+                  backgroundColor: 'var(--color-brand-accent-soft)',
+                  borderColor: 'var(--color-brand-accent)',
+                  color: 'var(--color-brand-accent-ink)',
+                }}
+              >
+                View Only
+              </span>
+            )}
           </div>
-
-          <StaffToastBanner message={savedNotice} onDismiss={() => setSavedNotice(null)} />
-        </header>
-      ) : (
-        savedNotice && (
-          <div className="flex justify-end">
-            <StaffToastBanner message={savedNotice} onDismiss={() => setSavedNotice(null)} />
-          </div>
-        )
-      )}
+          <p className="text-body-s" style={{ color: 'var(--color-ink-secondary)' }}>
+            {canEdit
+              ? 'Click a lawn to zoom in, then click a lot to edit its status, price and notes'
+              : 'You can view lots and their status. Editing is limited to Admins, Managers and Sales Agents.'}
+          </p>
+        </div>
+      </header>
 
       <UnifiedParkMap
         mode="staff"

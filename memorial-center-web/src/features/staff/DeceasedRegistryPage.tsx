@@ -1,13 +1,17 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createColumnHelper } from '@tanstack/react-table'
-import { Loader2, Pencil, Plus, RefreshCw, Save, Trash2 } from 'lucide-react'
+import { Pencil, Plus, Save, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { DataTable } from '../../components/DataTable'
 import type { StaffTableFeatures } from '../../components/dataTableConfig'
-import { StaffModal } from '../../components/StaffModal'
-import { StaffToastBanner } from '../../components/StaffToastBanner'
+import { Button } from '../../components/ui/Button'
+import { DataState } from '../../components/ui/DataState'
+import { FilterSelect } from '../../components/ui/FilterSelect'
+import { Modal } from '../../components/ui/Modal'
+import { TextField } from '../../components/ui/TextField'
+import { useToast } from '../../components/ui/toastContext'
 import { deceasedService } from '../../services/deceasedService'
 import { lotService } from '../../services/lotService'
 import {
@@ -95,121 +99,39 @@ function DeceasedModalForm({
       className="space-y-4"
       noValidate
     >
-      <div>
-        <label
-          htmlFor="dec-fullname"
-          className="block text-xs font-medium mb-1"
-          style={{ color: 'var(--color-ink-primary)' }}
-        >
-          Full Name
-        </label>
-        <input
-          id="dec-fullname"
-          type="text"
-          {...register('fullName')}
-          placeholder="e.g. Mateo Gabriel Bautista"
-          className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
-          style={{
-            backgroundColor: 'var(--color-surface-canvas)',
-            borderColor: errors.fullName
-              ? 'var(--color-status-maintenance)'
-              : 'var(--color-border-subtle)',
-          }}
-        />
-        {errors.fullName && (
-          <p className="mt-1 text-xs" style={{ color: 'var(--color-status-maintenance)' }}>
-            {errors.fullName.message}
-          </p>
-        )}
-      </div>
+      <TextField
+        label="Full Name"
+        type="text"
+        placeholder="e.g. Felicidad R. Mercado"
+        error={errors.fullName?.message}
+        {...register('fullName')}
+      />
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div>
-          <label
-            htmlFor="dec-birth"
-            className="block text-xs font-medium mb-1"
-            style={{ color: 'var(--color-ink-primary)' }}
-          >
-            Birth Date
-          </label>
-          <input
-            id="dec-birth"
-            type="date"
-            {...register('birthDate')}
-            className="w-full rounded-lg border px-2.5 py-2 text-xs sm:text-sm outline-none"
-            style={{
-              backgroundColor: 'var(--color-surface-canvas)',
-              borderColor: errors.birthDate
-                ? 'var(--color-status-maintenance)'
-                : 'var(--color-border-subtle)',
-            }}
-          />
-          {errors.birthDate && (
-            <p className="mt-1 text-[11px]" style={{ color: 'var(--color-status-maintenance)' }}>
-              {errors.birthDate.message}
-            </p>
-          )}
-        </div>
-
-        <div>
-          <label
-            htmlFor="dec-death"
-            className="block text-xs font-medium mb-1"
-            style={{ color: 'var(--color-ink-primary)' }}
-          >
-            Death Date
-          </label>
-          <input
-            id="dec-death"
-            type="date"
-            {...register('deathDate')}
-            className="w-full rounded-lg border px-2.5 py-2 text-xs sm:text-sm outline-none"
-            style={{
-              backgroundColor: 'var(--color-surface-canvas)',
-              borderColor: errors.deathDate
-                ? 'var(--color-status-maintenance)'
-                : 'var(--color-border-subtle)',
-            }}
-          />
-          {errors.deathDate && (
-            <p className="mt-1 text-[11px]" style={{ color: 'var(--color-status-maintenance)' }}>
-              {errors.deathDate.message}
-            </p>
-          )}
-        </div>
-
-        <div>
-          <label
-            htmlFor="dec-interment"
-            className="block text-xs font-medium mb-1"
-            style={{ color: 'var(--color-ink-primary)' }}
-          >
-            Interment Date
-          </label>
-          <input
-            id="dec-interment"
-            type="date"
-            {...register('intermentDate')}
-            className="w-full rounded-lg border px-2.5 py-2 text-xs sm:text-sm outline-none"
-            style={{
-              backgroundColor: 'var(--color-surface-canvas)',
-              borderColor: errors.intermentDate
-                ? 'var(--color-status-maintenance)'
-                : 'var(--color-border-subtle)',
-            }}
-          />
-          {errors.intermentDate && (
-            <p className="mt-1 text-[11px]" style={{ color: 'var(--color-status-maintenance)' }}>
-              {errors.intermentDate.message}
-            </p>
-          )}
-        </div>
+        <TextField
+          label="Birth Date"
+          type="date"
+          error={errors.birthDate?.message}
+          {...register('birthDate')}
+        />
+        <TextField
+          label="Death Date"
+          type="date"
+          error={errors.deathDate?.message}
+          {...register('deathDate')}
+        />
+        <TextField
+          label="Interment Date"
+          type="date"
+          error={errors.intermentDate?.message}
+          {...register('intermentDate')}
+        />
       </div>
 
-      <div>
+      <div className="flex flex-col gap-1.5">
         <label
           htmlFor="dec-lot"
-          className="block text-xs font-medium mb-1"
+          className="text-label-m"
           style={{ color: 'var(--color-ink-primary)' }}
         >
           Assigned Memorial Lot
@@ -217,12 +139,13 @@ function DeceasedModalForm({
         <select
           id="dec-lot"
           {...register('lotId')}
-          className="w-full rounded-lg border px-3 py-2 text-xs sm:text-sm outline-none cursor-pointer"
+          className="h-10 w-full rounded-[var(--radius-md)] border px-3 text-body-s outline-none cursor-pointer"
           style={{
-            backgroundColor: 'var(--color-surface-canvas)',
+            backgroundColor: 'var(--color-surface-card)',
             borderColor: errors.lotId
-              ? 'var(--color-status-maintenance)'
+              ? 'var(--color-status-error)'
               : 'var(--color-border-subtle)',
+            color: 'var(--color-ink-primary)',
           }}
         >
           {lots.map((lot) => (
@@ -232,11 +155,11 @@ function DeceasedModalForm({
           ))}
         </select>
         {errors.lotId && (
-          <p className="mt-1 text-xs" style={{ color: 'var(--color-status-maintenance)' }}>
+          <p role="alert" className="text-caption" style={{ color: 'var(--color-status-error)' }}>
             {errors.lotId.message}
           </p>
         )}
-        <p className="mt-1 text-[11px]" style={{ color: 'var(--color-ink-secondary)' }}>
+        <p className="text-caption" style={{ color: 'var(--color-ink-secondary)' }}>
           Saving automatically updates the assigned lot status to Occupied on the park map.
         </p>
       </div>
@@ -244,11 +167,11 @@ function DeceasedModalForm({
       {saveMutation.isError && (
         <p
           role="alert"
-          className="rounded-lg border px-3 py-2 text-xs"
+          className="rounded-[var(--radius-md)] border px-3 py-2 text-caption"
           style={{
-            backgroundColor: '#FBECEB',
-            borderColor: '#E9B9B5',
-            color: 'var(--color-status-maintenance)',
+            backgroundColor: 'var(--color-status-error-soft)',
+            borderColor: 'var(--color-lot-maintenance-border)',
+            color: 'var(--color-status-error)',
           }}
         >
           Failed to save deceased record. Please try again.
@@ -256,37 +179,16 @@ function DeceasedModalForm({
       )}
 
       <div className="flex items-center justify-end gap-2 pt-2">
-        <button
-          type="button"
-          onClick={onCancel}
-          className="rounded-xl border px-4 py-2 text-xs font-semibold cursor-pointer"
-          style={{
-            backgroundColor: 'var(--color-surface-card)',
-            borderColor: 'var(--color-border-subtle)',
-            color: 'var(--color-ink-secondary)',
-          }}
-        >
+        <Button kind="secondary" onClick={onCancel}>
           Cancel
-        </button>
-
-        <button
+        </Button>
+        <Button
           type="submit"
-          disabled={saveMutation.isPending}
-          className="inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold text-white cursor-pointer disabled:opacity-60"
-          style={{ backgroundColor: 'var(--color-brand-primary)' }}
+          loading={saveMutation.isPending}
+          leftIcon={<Save className="h-4 w-4" aria-hidden="true" />}
         >
-          {saveMutation.isPending ? (
-            <>
-              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-              <span>Saving…</span>
-            </>
-          ) : (
-            <>
-              <Save className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{isEditing ? 'Update Record' : 'Create Record'}</span>
-            </>
-          )}
-        </button>
+          {isEditing ? 'Update Record' : 'Create Record'}
+        </Button>
       </div>
     </form>
   )
@@ -294,12 +196,13 @@ function DeceasedModalForm({
 
 export function DeceasedRegistryPage() {
   const { user } = useAuth()
+  const { toast } = useToast()
   const queryClient = useQueryClient()
 
+  const [sectionFilter, setSectionFilter] = useState<string>('All')
   const [modalMode, setModalMode] = useState<'create' | 'edit' | null>(null)
   const [editingRecord, setEditingRecord] = useState<DeceasedRecord | null>(null)
   const [deletingRecord, setDeletingRecord] = useState<DeceasedRecord | null>(null)
-  const [toastMessage, setToastMessage] = useState<string | null>(null)
 
   const canDelete = user?.role === 'Admin' || user?.role === 'Manager'
 
@@ -321,114 +224,116 @@ export function DeceasedRegistryPage() {
         queryClient.invalidateQueries({ queryKey: ['lots'] }),
       ])
       setDeletingRecord(null)
-      setToastMessage(`Removed record for ${deleted.fullName}.`)
+      toast({
+        type: 'success',
+        title: 'Record deleted',
+        description: `Removed ${deleted.fullName} from the public Customer Locator.`,
+      })
+    },
+    onError: () => {
+      toast({
+        type: 'error',
+        title: 'Unable to delete record',
+        description: 'Please try again.',
+      })
     },
   })
 
   const records = deceasedQuery.data ?? EMPTY_DECEASED
   const lots = lotsQuery.data ?? EMPTY_LOTS
 
+  const sectionOptions = useMemo(
+    () => Array.from(new Set(records.map((r) => r.section))),
+    [records],
+  )
+
+  const filteredRecords = useMemo(() => {
+    if (sectionFilter === 'All') return records
+    return records.filter((r) => r.section === sectionFilter)
+  }, [records, sectionFilter])
+
   const columns = useMemo(
     () =>
       columnHelper.columns([
-      columnHelper.accessor('fullName', {
-        header: 'Full Name',
-        cell: (info) => (
-          <span
-            className="font-medium text-sm"
-            style={{ fontFamily: 'var(--font-display)' }}
-          >
-            {info.getValue()}
-          </span>
-        ),
-      }),
-      columnHelper.accessor('birthDate', {
-        header: 'Birth Date',
-        cell: (info) => (
-          <span className="text-xs whitespace-nowrap" style={{ fontFamily: 'var(--font-mono)' }}>
-            {info.getValue()}
-          </span>
-        ),
-      }),
-      columnHelper.accessor('deathDate', {
-        header: 'Death Date',
-        cell: (info) => (
-          <span className="text-xs whitespace-nowrap" style={{ fontFamily: 'var(--font-mono)' }}>
-            {info.getValue()}
-          </span>
-        ),
-      }),
-      columnHelper.accessor('intermentDate', {
-        header: 'Interment',
-        cell: (info) => (
-          <span className="text-xs whitespace-nowrap" style={{ fontFamily: 'var(--font-mono)' }}>
-            {info.getValue()}
-          </span>
-        ),
-      }),
-      columnHelper.accessor('section', {
-        header: 'Section',
-        cell: (info) => <span className="text-xs">{info.getValue()}</span>,
-      }),
-      columnHelper.accessor('lotCode', {
-        header: 'Lot Code',
-        cell: (info) => (
-          <span
-            className="rounded px-2 py-0.5 text-xs font-semibold"
-            style={{
-              fontFamily: 'var(--font-mono)',
-              backgroundColor: 'var(--color-surface-subtle)',
-              color: 'var(--color-brand-primary)',
-            }}
-          >
-            {info.getValue()}
-          </span>
-        ),
-      }),
-      columnHelper.display({
-        id: 'actions',
-        header: 'Actions',
-        cell: (info) => {
-          const row = info.row.original
-          return (
-            <div className="flex items-center gap-1.5 whitespace-nowrap">
-              <button
-                type="button"
-                onClick={() => {
-                  setEditingRecord(row)
-                  setModalMode('edit')
-                }}
-                className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer"
-                style={{
-                  backgroundColor: 'var(--color-surface-card)',
-                  borderColor: 'var(--color-border-subtle)',
-                  color: 'var(--color-brand-primary)',
-                }}
-              >
-                <Pencil className="h-3 w-3" aria-hidden="true" />
-                <span>Edit</span>
-              </button>
-
-              {canDelete && (
-                <button
-                  type="button"
-                  onClick={() => setDeletingRecord(row)}
-                  className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer"
-                  style={{
-                    backgroundColor: '#FBECEB',
-                    borderColor: '#E9B9B5',
-                    color: 'var(--color-status-maintenance)',
+        columnHelper.accessor('fullName', {
+          header: 'Full Name',
+          cell: (info) => (
+            <span className="text-body-m font-medium" style={{ fontFamily: 'var(--font-display)' }}>
+              {info.getValue()}
+            </span>
+          ),
+        }),
+        columnHelper.accessor('birthDate', {
+          header: 'Birth Date',
+          cell: (info) => (
+            <span className="text-mono-s whitespace-nowrap">{info.getValue()}</span>
+          ),
+        }),
+        columnHelper.accessor('deathDate', {
+          header: 'Death Date',
+          cell: (info) => (
+            <span className="text-mono-s whitespace-nowrap">{info.getValue()}</span>
+          ),
+        }),
+        columnHelper.accessor('intermentDate', {
+          header: 'Interment',
+          cell: (info) => (
+            <span className="text-mono-s whitespace-nowrap">{info.getValue()}</span>
+          ),
+        }),
+        columnHelper.accessor('section', {
+          header: 'Section',
+          cell: (info) => <span className="text-body-s whitespace-nowrap">{info.getValue()}</span>,
+        }),
+        columnHelper.accessor('lotCode', {
+          header: 'Lot Code',
+          cell: (info) => (
+            <span
+              className="rounded-[var(--radius-sm)] px-2 py-0.5 text-mono-s font-semibold"
+              style={{
+                backgroundColor: 'var(--color-surface-subtle)',
+                color: 'var(--color-brand-primary)',
+              }}
+            >
+              {info.getValue()}
+            </span>
+          ),
+        }),
+        columnHelper.display({
+          id: 'actions',
+          header: 'Actions',
+          cell: (info) => {
+            const row = info.row.original
+            return (
+              <div className="flex items-center gap-1.5 whitespace-nowrap">
+                <Button
+                  size="sm"
+                  kind="secondary"
+                  leftIcon={<Pencil className="h-3.5 w-3.5" aria-hidden="true" />}
+                  onClick={() => {
+                    setEditingRecord(row)
+                    setModalMode('edit')
                   }}
                 >
-                  <Trash2 className="h-3 w-3" aria-hidden="true" />
-                  <span>Delete</span>
-                </button>
-              )}
-            </div>
-          )
-        },
-      }),
-    ]),
+                  Edit
+                </Button>
+
+                {canDelete && (
+                  <Button
+                    size="sm"
+                    kind="ghost"
+                    leftIcon={<Trash2 className="h-3.5 w-3.5" aria-hidden="true" />}
+                    className="text-[var(--color-status-error)] hover:bg-[var(--color-status-error-soft)]"
+                    onClick={() => setDeletingRecord(row)}
+                  >
+                    Delete
+                  </Button>
+                )}
+              </div>
+            )
+          },
+        }),
+      ]),
     [canDelete],
   )
 
@@ -440,85 +345,72 @@ export function DeceasedRegistryPage() {
   }
 
   return (
-    <div className="space-y-5">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <span
-            className="text-xs font-medium uppercase tracking-[0.14em]"
-            style={{ color: 'var(--color-brand-primary)' }}
-          >
-            Memorial Records
-          </span>
-          <h1
-            className="mt-1 text-2xl font-medium"
-            style={{
-              fontFamily: 'var(--font-display)',
-              color: 'var(--color-ink-primary)',
-            }}
-          >
+    <div className="space-y-6">
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="text-display-l" style={{ color: 'var(--color-ink-primary)' }}>
             Deceased Registry
           </h1>
-          <p className="mt-0.5 text-sm" style={{ color: 'var(--color-ink-secondary)' }}>
-            Manage interment records linked to park plots and sync directly with the Customer
-            Deceased Locator.
+          <p className="text-body-s" style={{ color: 'var(--color-ink-secondary)' }}>
+            Interment records shown on the park map and the public Customer Locator
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <StaffToastBanner message={toastMessage} onDismiss={() => setToastMessage(null)} />
-
-          <button
-            type="button"
-            disabled={lots.length === 0}
-            onClick={() => {
-              setEditingRecord(null)
-              setModalMode('create')
-            }}
-            className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold text-white cursor-pointer disabled:opacity-55"
-            style={{ backgroundColor: 'var(--color-brand-primary)' }}
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            <span>Add Deceased Record</span>
-          </button>
-        </div>
+        <Button
+          disabled={lots.length === 0}
+          leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
+          onClick={() => {
+            setEditingRecord(null)
+            setModalMode('create')
+          }}
+        >
+          Add Deceased Record
+        </Button>
       </header>
 
       {hasError && (
         <div
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4"
+          className="rounded-[var(--radius-xl)] border"
           style={{
-            backgroundColor: '#FBECEB',
-            borderColor: '#E9B9B5',
-            color: 'var(--color-status-maintenance)',
+            backgroundColor: 'var(--color-surface-card)',
+            borderColor: 'var(--color-border-subtle)',
           }}
         >
-          <span className="text-sm font-medium">Unable to load deceased registry.</span>
-          <button
-            type="button"
-            onClick={handleRetryAll}
-            className="inline-flex items-center gap-1.5 rounded-lg border bg-white px-3 py-1.5 text-xs font-semibold cursor-pointer"
-            style={{
-              borderColor: '#E9B9B5',
-              color: 'var(--color-status-maintenance)',
-            }}
-          >
-            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Retry</span>
-          </button>
+          <DataState
+            kind="error"
+            title="Unable to load deceased registry."
+            description="Check your connection, then try again."
+            actionLabel="Retry"
+            onAction={handleRetryAll}
+          />
         </div>
       )}
 
-      <DataTable
-        data={records}
-        columns={columns}
-        isLoading={deceasedQuery.isLoading}
-        searchPlaceholder="Search full name, lot code, or section…"
-        emptyMessage="No deceased records have been logged yet."
-      />
+      {!hasError && (
+        <DataTable
+          data={filteredRecords}
+          columns={columns}
+          isLoading={deceasedQuery.isLoading}
+          searchPlaceholder="Search name or lot code"
+          emptyMessage="Add a record when an interment is scheduled. It appears on the park map and in the Customer Locator right away."
+          hasExternalFilters={sectionFilter !== 'All'}
+          onClearFilters={() => setSectionFilter('All')}
+          filterSlot={
+            <FilterSelect
+              aria-label="Filter deceased records by section"
+              value={sectionFilter}
+              isActive={sectionFilter !== 'All'}
+              onChange={(e) => setSectionFilter(e.target.value)}
+              options={[
+                { value: 'All', label: 'All Sections' },
+                ...sectionOptions.map((sec) => ({ value: sec, label: sec })),
+              ]}
+            />
+          }
+        />
+      )}
 
-      {/* Add / Edit Modal */}
-      <StaffModal
+      <Modal
         open={modalMode !== null}
         title={modalMode === 'edit' ? 'Edit Deceased Record' : 'Add Deceased Record'}
         subtitle="Changes immediately update the park map and Customer Locator."
@@ -539,84 +431,51 @@ export function DeceasedRegistryPage() {
             onSaved={(saved, mode) => {
               setModalMode(null)
               setEditingRecord(null)
-              setToastMessage(
-                mode === 'edit'
-                  ? `Updated record for ${saved.fullName} (${saved.lotCode}).`
-                  : `Added ${saved.fullName} to ${saved.lotCode} (Occupied).`,
-              )
+              toast({
+                type: 'success',
+                title: mode === 'edit' ? 'Record updated' : 'Record created',
+                description:
+                  mode === 'edit'
+                    ? `Updated ${saved.fullName} (${saved.lotCode}).`
+                    : `Added ${saved.fullName} to ${saved.lotCode} (Occupied).`,
+              })
             }}
           />
         )}
-      </StaffModal>
+      </Modal>
 
-      {/* Delete Confirmation Modal */}
-      <StaffModal
+      <Modal
         open={Boolean(deletingRecord)}
+        kind="destructive"
         title="Delete Deceased Record"
-        subtitle="This removes the interment entry from the public locator."
+        subtitle="This removes the interment entry from the public Customer Locator."
         onClose={() => setDeletingRecord(null)}
+        footer={
+          <>
+            <Button kind="secondary" onClick={() => setDeletingRecord(null)}>
+              Cancel
+            </Button>
+            <Button
+              kind="destructive"
+              loading={deleteMutation.isPending}
+              leftIcon={<Trash2 className="h-4 w-4" aria-hidden="true" />}
+              onClick={() => deletingRecord && deleteMutation.mutate(deletingRecord)}
+            >
+              Delete Record
+            </Button>
+          </>
+        }
       >
         {deletingRecord && (
-          <div className="space-y-4">
-            <p className="text-sm leading-relaxed" style={{ color: 'var(--color-ink-secondary)' }}>
-              Are you sure you want to delete the record for{' '}
-              <strong style={{ color: 'var(--color-ink-primary)' }}>
-                {deletingRecord.fullName}
-              </strong>{' '}
-              (<span style={{ fontFamily: 'var(--font-mono)' }}>{deletingRecord.lotCode}</span>)?
-            </p>
-
-            {deleteMutation.isError && (
-              <p
-                role="alert"
-                className="rounded-lg border px-3 py-2 text-xs"
-                style={{
-                  backgroundColor: '#FBECEB',
-                  borderColor: '#E9B9B5',
-                  color: 'var(--color-status-maintenance)',
-                }}
-              >
-                Failed to delete record. Please try again.
-              </p>
-            )}
-
-            <div className="flex items-center justify-end gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => setDeletingRecord(null)}
-                className="rounded-xl border px-4 py-2 text-xs font-semibold cursor-pointer"
-                style={{
-                  backgroundColor: 'var(--color-surface-card)',
-                  borderColor: 'var(--color-border-subtle)',
-                  color: 'var(--color-ink-secondary)',
-                }}
-              >
-                Cancel
-              </button>
-
-              <button
-                type="button"
-                disabled={deleteMutation.isPending}
-                onClick={() => deleteMutation.mutate(deletingRecord)}
-                className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold text-white cursor-pointer disabled:opacity-60"
-                style={{ backgroundColor: 'var(--color-status-maintenance)' }}
-              >
-                {deleteMutation.isPending ? (
-                  <>
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                    <span>Deleting…</span>
-                  </>
-                ) : (
-                  <>
-                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Delete Record</span>
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
+          <p className="text-body-s leading-relaxed" style={{ color: 'var(--color-ink-secondary)' }}>
+            Are you sure you want to delete the record for{' '}
+            <strong style={{ color: 'var(--color-ink-primary)' }}>
+              {deletingRecord.fullName}
+            </strong>{' '}
+            (<span className="text-mono-s">{deletingRecord.lotCode}</span>)?
+          </p>
         )}
-      </StaffModal>
+      </Modal>
     </div>
   )
 }

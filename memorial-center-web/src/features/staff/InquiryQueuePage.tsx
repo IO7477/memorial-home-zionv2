@@ -1,34 +1,61 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createColumnHelper } from '@tanstack/react-table'
-import { Check, Loader2, RefreshCw, Undo2 } from 'lucide-react'
+import { Check, Download, Undo2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { DataTable } from '../../components/DataTable'
 import type { StaffTableFeatures } from '../../components/dataTableConfig'
-import { StaffToastBanner } from '../../components/StaffToastBanner'
+import { InquiryStatusBadge } from '../../components/InquiryStatusBadge'
+import { Button } from '../../components/ui/Button'
+import { DataState } from '../../components/ui/DataState'
+import { FilterSelect } from '../../components/ui/FilterSelect'
+import { Modal } from '../../components/ui/Modal'
+import { useToast } from '../../components/ui/toastContext'
 import { inquiryService } from '../../services/inquiryService'
-import { INQUIRY_STATUSES, type Inquiry, type InquiryStatus } from '../../types/schemas'
+import {
+  INQUIRY_STATUSES,
+  INQUIRY_TYPES,
+  type Inquiry,
+  type InquiryStatus,
+  type InquiryType,
+} from '../../types/schemas'
 
 const columnHelper = createColumnHelper<StaffTableFeatures, Inquiry>()
 const EMPTY_INQUIRIES: Inquiry[] = []
 
-function getInquiryStatusStyle(status: InquiryStatus) {
-  switch (status) {
-    case 'Pending':
-      return { color: '#C9821E', bg: '#FDF3E3', border: '#F0CFA0' }
-    case 'Approved - Awaiting Payment':
-      return { color: '#3B6B9B', bg: '#EAF1F8', border: '#B6CEE5' }
-    case 'Completed':
-      return { color: '#2E7D5B', bg: '#E8F4EE', border: '#B8DEC9' }
-    case 'Released':
-      return { color: '#64748B', bg: '#EEF2F6', border: '#CBD5E1' }
-  }
+function exportInquiriesCsv(rows: Inquiry[]) {
+  const header = ['Created', 'Reference ID', 'Customer', 'Email', 'Phone', 'Lot Code', 'Type', 'Status', 'Notes']
+  const dataRows = rows.map((r) => [
+    r.createdAt,
+    r.id,
+    r.customerName,
+    r.customerEmail,
+    r.customerPhone,
+    r.lotCode,
+    r.type,
+    r.status,
+    r.notes,
+  ])
+  const csv = [header, ...dataRows]
+    .map((line) => line.map((v) => `"${String(v).replaceAll('"', '""')}"`).join(','))
+    .join('\n')
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = 'mt-zion-inquiries.csv'
+  link.click()
+  URL.revokeObjectURL(url)
 }
 
 export function InquiryQueuePage() {
   const queryClient = useQueryClient()
+  const { toast } = useToast()
   const [statusFilter, setStatusFilter] = useState<'All' | InquiryStatus>('All')
-  const [toastMessage, setToastMessage] = useState<string | null>(null)
-  const [pendingActionId, setPendingActionId] = useState<string | null>(null)
+  const [typeFilter, setTypeFilter] = useState<'All' | InquiryType>('All')
+  const [confirmAction, setConfirmAction] = useState<{
+    inquiry: Inquiry
+    targetStatus: 'Approved - Awaiting Payment' | 'Released'
+  } | null>(null)
 
   const {
     data: inquiries = EMPTY_INQUIRIES,
@@ -43,272 +70,303 @@ export function InquiryQueuePage() {
   const statusMutation = useMutation({
     mutationFn: ({ id, status }: { id: string; status: InquiryStatus }) =>
       inquiryService.updateStatus(id, status),
-    onMutate: ({ id }) => {
-      setPendingActionId(id)
-    },
     onSuccess: async (updated) => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['inquiries'] }),
         queryClient.invalidateQueries({ queryKey: ['lots'] }),
+        queryClient.invalidateQueries({ queryKey: ['account'] }),
       ])
-      setToastMessage(
-        updated.status === 'Approved - Awaiting Payment'
-          ? `Approved ${updated.lotCode} — moved to Awaiting Payment.`
-          : `Released ${updated.lotCode} — lot returned to Available.`,
-      )
+      setConfirmAction(null)
+      toast({
+        type: 'success',
+        title:
+          updated.status === 'Approved - Awaiting Payment'
+            ? 'Hold approved'
+            : 'Hold released',
+        description:
+          updated.status === 'Approved - Awaiting Payment'
+            ? `${updated.lotCode} moved to Approved - Awaiting Payment.`
+            : `${updated.lotCode} returned to Available on the park map.`,
+      })
     },
-    onSettled: () => {
-      setPendingActionId(null)
+    onError: () => {
+      toast({
+        type: 'error',
+        title: 'Unable to update inquiry',
+        description: 'Please try again.',
+      })
     },
   })
 
   const filteredInquiries = useMemo(() => {
     const sorted = [...inquiries].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-    if (statusFilter === 'All') return sorted
-    return sorted.filter((item) => item.status === statusFilter)
-  }, [inquiries, statusFilter])
+    return sorted.filter((item) => {
+      if (statusFilter !== 'All' && item.status !== statusFilter) return false
+      if (typeFilter !== 'All' && item.type !== typeFilter) return false
+      return true
+    })
+  }, [inquiries, statusFilter, typeFilter])
 
   const columns = useMemo(
     () =>
       columnHelper.columns([
-      columnHelper.accessor('lotCode', {
-        header: 'Lot Code',
-        cell: (info) => (
-          <span
-            className="rounded px-2 py-0.5 text-xs font-semibold"
-            style={{
-              fontFamily: 'var(--font-mono)',
-              backgroundColor: 'var(--color-surface-subtle)',
-              color: 'var(--color-brand-primary)',
-            }}
-          >
-            {info.getValue()}
-          </span>
-        ),
-      }),
-      columnHelper.accessor('customerName', {
-        header: 'Customer',
-        cell: (info) => {
-          const row = info.row.original
-          return (
-            <div className="min-w-[160px]">
-              <p className="font-semibold text-xs sm:text-sm">{row.customerName}</p>
-              <p className="text-[11px]" style={{ color: 'var(--color-ink-secondary)' }}>
-                {row.customerEmail}
-              </p>
-              <p className="text-[11px]" style={{ color: 'var(--color-ink-secondary)' }}>
-                {row.customerPhone}
-              </p>
-            </div>
-          )
-        },
-      }),
-      columnHelper.accessor('type', {
-        header: 'Type',
-        cell: (info) => <span className="text-xs font-medium whitespace-nowrap">{info.getValue()}</span>,
-      }),
-      columnHelper.accessor('status', {
-        header: 'Status',
-        cell: (info) => {
-          const status = info.getValue()
-          const style = getInquiryStatusStyle(status)
-          return (
+        columnHelper.accessor('createdAt', {
+          header: 'Created',
+          cell: (info) => (
+            <span className="text-caption whitespace-nowrap" style={{ color: 'var(--color-ink-secondary)' }}>
+              {new Date(info.getValue()).toLocaleDateString('en-PH', {
+                day: 'numeric',
+                month: 'short',
+              })}
+            </span>
+          ),
+        }),
+        columnHelper.accessor('customerName', {
+          header: 'Customer',
+          cell: (info) => {
+            const row = info.row.original
+            return (
+              <div className="min-w-[160px]">
+                <p className="text-label-m font-semibold">{row.customerName}</p>
+                <p className="text-caption" style={{ color: 'var(--color-ink-secondary)' }}>
+                  {row.customerPhone || row.customerEmail}
+                </p>
+              </div>
+            )
+          },
+        }),
+        columnHelper.accessor('lotCode', {
+          header: 'Lot Code',
+          cell: (info) => (
             <span
-              className="inline-block rounded-full border px-2.5 py-0.5 text-[11px] font-medium whitespace-nowrap"
+              className="rounded-[var(--radius-sm)] px-2 py-0.5 text-mono-s font-semibold"
               style={{
-                color: style.color,
-                backgroundColor: style.bg,
-                borderColor: style.border,
+                backgroundColor: 'var(--color-surface-subtle)',
+                color: 'var(--color-brand-primary)',
               }}
             >
-              {status}
+              {info.getValue()}
             </span>
-          )
-        },
-      }),
-      columnHelper.accessor('notes', {
-        header: 'Notes',
-        enableSorting: false,
-        cell: (info) => (
-          <p
-            className="max-w-[220px] text-xs line-clamp-2"
-            style={{ color: 'var(--color-ink-secondary)' }}
-            title={info.getValue()}
-          >
-            {info.getValue() || '—'}
-          </p>
-        ),
-      }),
-      columnHelper.accessor('createdAt', {
-        header: 'Created',
-        cell: (info) => (
-          <span className="text-xs whitespace-nowrap" style={{ color: 'var(--color-ink-secondary)' }}>
-            {new Date(info.getValue()).toLocaleDateString('en-PH')}
-          </span>
-        ),
-      }),
-      columnHelper.display({
-        id: 'actions',
-        header: 'Actions',
-        cell: (info) => {
-          const row = info.row.original
-          if (row.status !== 'Pending') {
+          ),
+        }),
+        columnHelper.accessor('type', {
+          header: 'Type',
+          cell: (info) => <span className="text-body-s whitespace-nowrap">{info.getValue()}</span>,
+        }),
+        columnHelper.accessor('status', {
+          header: 'Status',
+          cell: (info) => <InquiryStatusBadge status={info.getValue()} size="sm" />,
+        }),
+        columnHelper.accessor('notes', {
+          header: 'Notes',
+          enableSorting: false,
+          cell: (info) => (
+            <p
+              className="max-w-[220px] text-caption line-clamp-2"
+              style={{ color: 'var(--color-ink-secondary)' }}
+              title={info.getValue()}
+            >
+              {info.getValue() || '—'}
+            </p>
+          ),
+        }),
+        columnHelper.display({
+          id: 'actions',
+          header: 'Actions',
+          cell: (info) => {
+            const row = info.row.original
+            const canApprove = row.status === 'Pending'
+            const canRelease =
+              row.status === 'Pending' || row.status === 'Approved - Awaiting Payment'
+
+            if (!canApprove && !canRelease) {
+              return (
+                <span className="text-caption" style={{ color: 'var(--color-ink-secondary)' }}>
+                  —
+                </span>
+              )
+            }
+
             return (
-              <span className="text-[11px]" style={{ color: 'var(--color-ink-secondary)' }}>
-                No pending action
-              </span>
-            )
-          }
-
-          const isBusy = statusMutation.isPending && pendingActionId === row.id
-
-          return (
-            <div className="flex items-center gap-1.5 whitespace-nowrap">
-              <button
-                type="button"
-                disabled={statusMutation.isPending}
-                onClick={() =>
-                  statusMutation.mutate({
-                    id: row.id,
-                    status: 'Approved - Awaiting Payment',
-                  })
-                }
-                className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold text-white cursor-pointer disabled:opacity-55"
-                style={{ backgroundColor: 'var(--color-brand-primary)' }}
-              >
-                {isBusy ? (
-                  <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
-                ) : (
-                  <Check className="h-3 w-3" aria-hidden="true" />
+              <div className="flex items-center gap-1.5 whitespace-nowrap">
+                {canApprove && (
+                  <Button
+                    size="sm"
+                    kind="primary"
+                    leftIcon={<Check className="h-3.5 w-3.5" aria-hidden="true" />}
+                    onClick={() =>
+                      setConfirmAction({
+                        inquiry: row,
+                        targetStatus: 'Approved - Awaiting Payment',
+                      })
+                    }
+                  >
+                    Approve Hold
+                  </Button>
                 )}
-                <span>Approve Hold</span>
-              </button>
 
-              <button
-                type="button"
-                disabled={statusMutation.isPending}
-                onClick={() =>
-                  statusMutation.mutate({
-                    id: row.id,
-                    status: 'Released',
-                  })
-                }
-                className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium cursor-pointer disabled:opacity-55"
-                style={{
-                  backgroundColor: 'var(--color-surface-card)',
-                  borderColor: 'var(--color-border-subtle)',
-                  color: 'var(--color-ink-secondary)',
-                }}
-              >
-                <Undo2 className="h-3 w-3" aria-hidden="true" />
-                <span>Release Hold</span>
-              </button>
-            </div>
-          )
-        },
-      }),
-    ]),
-    [pendingActionId, statusMutation],
+                {canRelease && (
+                  <Button
+                    size="sm"
+                    kind="secondary"
+                    leftIcon={<Undo2 className="h-3.5 w-3.5" aria-hidden="true" />}
+                    onClick={() =>
+                      setConfirmAction({
+                        inquiry: row,
+                        targetStatus: 'Released',
+                      })
+                    }
+                  >
+                    Release Hold
+                  </Button>
+                )}
+              </div>
+            )
+          },
+        }),
+      ]),
+    [],
   )
 
+  const hasFilters = statusFilter !== 'All' || typeFilter !== 'All'
+
   return (
-    <div className="space-y-5">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <span
-            className="text-xs font-medium uppercase tracking-[0.14em]"
-            style={{ color: 'var(--color-brand-primary)' }}
-          >
-            Staff Operations
-          </span>
-          <h1
-            className="mt-1 text-2xl font-medium"
-            style={{
-              fontFamily: 'var(--font-display)',
-              color: 'var(--color-ink-primary)',
-            }}
-          >
-            Inquiry & Hold Queue
+    <div className="space-y-6">
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="text-display-l" style={{ color: 'var(--color-ink-primary)' }}>
+            Inquiry Queue
           </h1>
-          <p className="mt-0.5 text-sm" style={{ color: 'var(--color-ink-secondary)' }}>
-            Approve customer hold requests for cashier payment or release expired holds back to
-            Available.
+          <p className="text-body-s" style={{ color: 'var(--color-ink-secondary)' }}>
+            Inquiries and 7-day hold requests from the customer site
           </p>
         </div>
 
-        <StaffToastBanner message={toastMessage} onDismiss={() => setToastMessage(null)} />
+        <Button
+          kind="secondary"
+          disabled={filteredInquiries.length === 0}
+          leftIcon={<Download className="h-4 w-4" aria-hidden="true" />}
+          onClick={() => {
+            exportInquiriesCsv(filteredInquiries)
+            toast({ type: 'success', title: 'Exported mt-zion-inquiries.csv' })
+          }}
+        >
+          Export
+        </Button>
       </header>
 
       {isError && (
         <div
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4"
+          className="rounded-[var(--radius-xl)] border"
           style={{
-            backgroundColor: '#FBECEB',
-            borderColor: '#E9B9B5',
-            color: 'var(--color-status-maintenance)',
+            backgroundColor: 'var(--color-surface-card)',
+            borderColor: 'var(--color-border-subtle)',
           }}
         >
-          <span className="text-sm font-medium">Unable to load inquiry queue.</span>
-          <button
-            type="button"
-            onClick={() => void refetch()}
-            className="inline-flex items-center gap-1.5 rounded-lg border bg-white px-3 py-1.5 text-xs font-semibold cursor-pointer"
-            style={{
-              borderColor: '#E9B9B5',
-              color: 'var(--color-status-maintenance)',
-            }}
-          >
-            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Retry</span>
-          </button>
+          <DataState
+            kind="error"
+            title="Unable to load inquiry queue."
+            description="Check your connection, then try again."
+            actionLabel="Retry"
+            onAction={() => void refetch()}
+          />
         </div>
       )}
 
-      {statusMutation.isError && (
-        <div
-          role="alert"
-          className="rounded-xl border px-4 py-3 text-xs font-medium"
-          style={{
-            backgroundColor: '#FBECEB',
-            borderColor: '#E9B9B5',
-            color: 'var(--color-status-maintenance)',
+      {!isError && (
+        <DataTable
+          data={filteredInquiries}
+          columns={columns}
+          isLoading={isLoading}
+          searchPlaceholder="Search customer or lot code"
+          emptyMessage="New inquiries and hold requests from the customer site will appear here."
+          filteredEmptyMessage="No inquiries match these filters."
+          hasExternalFilters={hasFilters}
+          onClearFilters={() => {
+            setStatusFilter('All')
+            setTypeFilter('All')
           }}
-        >
-          Failed to update inquiry status. Please try again.
-        </div>
+          filterSlot={
+            <>
+              <FilterSelect
+                aria-label="Filter inquiries by status"
+                value={statusFilter}
+                isActive={statusFilter !== 'All'}
+                onChange={(e) => setStatusFilter(e.target.value as 'All' | InquiryStatus)}
+                options={[
+                  { value: 'All', label: 'All Statuses' },
+                  ...INQUIRY_STATUSES.map((s) => ({ value: s, label: s })),
+                ]}
+              />
+              <FilterSelect
+                aria-label="Filter inquiries by type"
+                value={typeFilter}
+                isActive={typeFilter !== 'All'}
+                onChange={(e) => setTypeFilter(e.target.value as 'All' | InquiryType)}
+                options={[
+                  { value: 'All', label: 'All Types' },
+                  ...INQUIRY_TYPES.map((t) => ({ value: t, label: t })),
+                ]}
+              />
+            </>
+          }
+        />
       )}
 
-      <DataTable
-        data={filteredInquiries}
-        columns={columns}
-        isLoading={isLoading}
-        searchPlaceholder="Search lot code, customer, or notes…"
-        emptyMessage="No inquiries in the queue yet."
-        filteredEmptyMessage="No inquiries match this status or search filter."
-        hasExternalFilters={statusFilter !== 'All'}
-        onClearFilters={() => setStatusFilter('All')}
-        filterSlot={
-          <select
-            aria-label="Filter inquiries by status"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as 'All' | InquiryStatus)}
-            className="rounded-lg border px-2.5 py-1.5 text-xs sm:text-sm outline-none cursor-pointer"
+      <Modal
+        open={Boolean(confirmAction)}
+        kind={confirmAction?.targetStatus === 'Released' ? 'destructive' : 'confirm'}
+        title={
+          confirmAction?.targetStatus === 'Approved - Awaiting Payment'
+            ? `Approve hold on ${confirmAction.inquiry.lotCode}?`
+            : `Release hold on ${confirmAction?.inquiry.lotCode ?? ''}?`
+        }
+        subtitle={
+          confirmAction?.targetStatus === 'Approved - Awaiting Payment'
+            ? `Moves ${confirmAction.inquiry.customerName}’s request to Payments so a Cashier can record the Official Receipt.`
+            : 'Returning this hold to Released makes the lot Available again on the park map.'
+        }
+        onClose={() => setConfirmAction(null)}
+        footer={
+          <>
+            <Button kind="secondary" onClick={() => setConfirmAction(null)}>
+              Cancel
+            </Button>
+            <Button
+              kind={confirmAction?.targetStatus === 'Released' ? 'destructive' : 'primary'}
+              loading={statusMutation.isPending}
+              onClick={() =>
+                confirmAction &&
+                statusMutation.mutate({
+                  id: confirmAction.inquiry.id,
+                  status: confirmAction.targetStatus,
+                })
+              }
+            >
+              {confirmAction?.targetStatus === 'Approved - Awaiting Payment'
+                ? 'Approve Hold'
+                : 'Release Hold'}
+            </Button>
+          </>
+        }
+      >
+        {confirmAction && (
+          <div
+            className="rounded-[var(--radius-md)] border p-3.5 text-body-s space-y-1"
             style={{
               backgroundColor: 'var(--color-surface-canvas)',
               borderColor: 'var(--color-border-subtle)',
-              color: 'var(--color-ink-primary)',
             }}
           >
-            <option value="All">All Statuses</option>
-            {INQUIRY_STATUSES.map((status) => (
-              <option key={status} value={status}>
-                {status}
-              </option>
-            ))}
-          </select>
-        }
-      />
+            <p>
+              <strong>{confirmAction.inquiry.customerName}</strong> ({confirmAction.inquiry.type})
+            </p>
+            <p className="text-caption" style={{ color: 'var(--color-ink-secondary)' }}>
+              {confirmAction.inquiry.customerEmail} · {confirmAction.inquiry.customerPhone}
+            </p>
+          </div>
+        )}
+      </Modal>
     </div>
   )
 }
