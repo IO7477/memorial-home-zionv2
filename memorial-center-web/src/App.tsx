@@ -16,6 +16,10 @@ const StaffMapEditorPage = lazy(() =>
   import('./features/staff/StaffMapEditorPage').then((m) => ({ default: m.StaffMapEditorPage })),
 )
 
+const UiShowcasePage = import.meta.env.DEV
+  ? lazy(() => import('./features/dev/UiShowcasePage').then((m) => ({ default: m.UiShowcasePage })))
+  : null
+
 function MapRoute({ children }: { children: ReactNode }) {
   return (
     <Suspense
@@ -60,6 +64,26 @@ function App() {
       </Route>
 
       <Route path="/staff/login" element={<StaffLoginPage />} />
+
+      {UiShowcasePage && (
+        <Route
+          path="/dev/ui"
+          element={
+            <Suspense
+              fallback={
+                <div
+                  className="flex min-h-screen items-center justify-center text-body-m"
+                  style={{ color: 'var(--color-ink-secondary)' }}
+                >
+                  Loading UI showcase…
+                </div>
+              }
+            >
+              <UiShowcasePage />
+            </Suspense>
+          }
+        />
+      )}
 
       <Route path="/staff" element={<AppShellStaff />}>
         <Route

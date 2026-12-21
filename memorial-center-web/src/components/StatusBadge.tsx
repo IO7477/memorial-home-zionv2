@@ -26,53 +26,53 @@ interface BadgeVisualConfig {
 const STAFF_STATUS_CONFIG: Record<LotStatus, BadgeVisualConfig> = {
   Available: {
     label: 'Available',
-    color: 'var(--color-status-available)',
-    bg: '#E8F4EE',
-    border: '#B8DEC9',
+    color: 'var(--color-lot-available)',
+    bg: 'var(--color-lot-available-soft)',
+    border: 'var(--color-lot-available-border)',
     icon: CheckCircle2,
   },
   Reserved: {
     label: 'Reserved',
-    color: 'var(--color-status-reserved)',
-    bg: '#FDF3E3',
-    border: '#F0CFA0',
+    color: 'var(--color-lot-reserved)',
+    bg: 'var(--color-lot-reserved-soft)',
+    border: 'var(--color-lot-reserved-border)',
     icon: Clock,
   },
   Sold: {
     label: 'Sold',
-    color: 'var(--color-status-sold)',
-    bg: '#EAF1F8',
-    border: '#B6CEE5',
+    color: 'var(--color-lot-sold)',
+    bg: 'var(--color-lot-sold-soft)',
+    border: 'var(--color-lot-sold-border)',
     icon: BadgeCheck,
   },
   Occupied: {
     label: 'Occupied',
-    color: 'var(--color-status-occupied)',
-    bg: '#EEF2F6',
-    border: '#CBD5E1',
+    color: 'var(--color-lot-occupied)',
+    bg: 'var(--color-lot-occupied-soft)',
+    border: 'var(--color-lot-occupied-border)',
     icon: Flower2,
   },
   Maintenance: {
     label: 'Maintenance',
-    color: 'var(--color-status-maintenance)',
-    bg: '#FBECEB',
-    border: '#E9B9B5',
+    color: 'var(--color-lot-maintenance)',
+    bg: 'var(--color-lot-maintenance-soft)',
+    border: 'var(--color-lot-maintenance-border)',
     icon: Wrench,
   },
   'Not for Sale': {
     label: 'Not for Sale',
-    color: '#14532D',
-    bg: '#DCFCE7',
-    border: '#166534',
+    color: 'var(--color-lot-not-for-sale)',
+    bg: 'var(--color-lot-not-for-sale-soft)',
+    border: 'var(--color-lot-not-for-sale-border)',
     icon: Trees,
   },
 }
 
 const CUSTOMER_UNAVAILABLE_CONFIG: BadgeVisualConfig = {
   label: 'Unavailable',
-  color: 'var(--color-status-occupied)',
-  bg: '#EEF2F6',
-  border: '#CBD5E1',
+  color: 'var(--color-lot-occupied)',
+  bg: 'var(--color-lot-occupied-soft)',
+  border: 'var(--color-lot-occupied-border)',
   icon: CircleSlash,
 }
 
@@ -84,18 +84,20 @@ export function StatusBadge({ status, customerMode = false, size = 'md' }: Statu
 
   const Icon = config.icon
   const sizeClasses =
-    size === 'sm' ? 'px-2 py-0.5 text-[11px] gap-1' : 'px-2.5 py-1 text-xs gap-1.5'
+    size === 'sm'
+      ? 'h-[20px] px-2 text-[11px] gap-1'
+      : 'h-[22px] px-2 text-label-s gap-1'
 
   return (
     <span
-      className={`inline-flex items-center rounded-full border font-medium leading-none ${sizeClasses}`}
+      className={`inline-flex items-center rounded-full border font-medium leading-none whitespace-nowrap ${sizeClasses}`}
       style={{
         color: config.color,
         backgroundColor: config.bg,
         borderColor: config.border,
       }}
     >
-      <Icon className={size === 'sm' ? 'h-3 w-3 shrink-0' : 'h-3.5 w-3.5 shrink-0'} aria-hidden="true" />
+      <Icon className="h-3 w-3 shrink-0" aria-hidden="true" />
       <span>{config.label}</span>
     </span>
   )

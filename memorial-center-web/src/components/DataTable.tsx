@@ -5,17 +5,12 @@ import {
   type RowData,
   type SortingState,
 } from '@tanstack/react-table'
-import {
-  ArrowDown,
-  ArrowUp,
-  ArrowUpDown,
-  ChevronLeft,
-  ChevronRight,
-  Search,
-  X,
-} from 'lucide-react'
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { staffTableFeatures, type StaffTableFeatures } from './dataTableConfig'
+import { Button } from './ui/Button'
+import { DataState } from './ui/DataState'
+import { SearchField } from './ui/SearchField'
 
 interface DataTableProps<TData extends RowData> {
   data: TData[]
@@ -25,10 +20,13 @@ interface DataTableProps<TData extends RowData> {
   searchPlaceholder?: string
   filterSlot?: ReactNode
   emptyMessage?: string
+  emptyDescription?: string
   filteredEmptyMessage?: string
+  filteredEmptyDescription?: string
   hasExternalFilters?: boolean
   onClearFilters?: () => void
   pageSize?: number
+  rowHeight?: 'compact' | 'comfortable'
 }
 
 export function DataTable<TData extends RowData>({
@@ -37,11 +35,14 @@ export function DataTable<TData extends RowData>({
   isLoading = false,
   searchPlaceholder = 'Search records…',
   filterSlot,
-  emptyMessage = 'No records found.',
-  filteredEmptyMessage = 'No records match your current search or filters.',
+  emptyMessage = 'No records yet',
+  emptyDescription = 'New entries will appear here once they are added.',
+  filteredEmptyMessage = 'No records match these filters',
+  filteredEmptyDescription = 'Try a different search or filter, or clear your current filters.',
   hasExternalFilters = false,
   onClearFilters,
   pageSize = 8,
+  rowHeight = 'compact',
 }: DataTableProps<TData>) {
   const [sorting, setSorting] = useState<SortingState>([])
   const [globalFilter, setGlobalFilter] = useState('')
@@ -76,6 +77,7 @@ export function DataTable<TData extends RowData>({
   const endItem = Math.min(filteredRowCount, (currentPageIndex + 1) * currentPageSize)
 
   const hasActiveSearchOrFilter = globalFilter.trim().length > 0 || hasExternalFilters
+  const bodyRowClass = rowHeight === 'comfortable' ? 'h-[60px]' : 'h-[52px]'
 
   function handleClearAll() {
     setGlobalFilter('')
@@ -85,66 +87,43 @@ export function DataTable<TData extends RowData>({
 
   return (
     <div
-      className="rounded-xl border shadow-xs overflow-hidden"
+      className="rounded-[var(--radius-xl)] border overflow-hidden"
       style={{
         backgroundColor: 'var(--color-surface-card)',
         borderColor: 'var(--color-border-subtle)',
+        boxShadow: 'var(--shadow-card)',
       }}
     >
       {/* Toolbar */}
       <div
-        className="flex flex-wrap items-center justify-between gap-3 border-b p-3.5"
+        className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3"
         style={{ borderColor: 'var(--color-border-subtle)' }}
       >
-        <div className="relative flex-1 min-w-[200px] max-w-sm">
-          <Search
-            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2"
-            style={{ color: 'var(--color-ink-secondary)' }}
-            aria-hidden="true"
-          />
-          <input
-            type="search"
-            value={globalFilter}
-            onChange={(e) => {
-              setGlobalFilter(e.target.value)
-              setPagination((prev) => ({ ...prev, pageIndex: 0 }))
-            }}
-            placeholder={searchPlaceholder}
-            aria-label={searchPlaceholder}
-            className="w-full rounded-lg border py-1.5 pl-9 pr-8 text-xs sm:text-sm outline-none"
-            style={{
-              backgroundColor: 'var(--color-surface-canvas)',
-              borderColor: 'var(--color-border-subtle)',
-              color: 'var(--color-ink-primary)',
-            }}
-          />
-          {globalFilter && (
-            <button
-              type="button"
-              onClick={() => {
-                setGlobalFilter('')
-                setPagination((prev) => ({ ...prev, pageIndex: 0 }))
-              }}
-              aria-label="Clear search"
-              className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 cursor-pointer"
-              style={{ color: 'var(--color-ink-secondary)' }}
-            >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          )}
-        </div>
+        <SearchField
+          value={globalFilter}
+          onChange={(e) => {
+            setGlobalFilter(e.target.value)
+            setPagination((prev) => ({ ...prev, pageIndex: 0 }))
+          }}
+          onClear={() => {
+            setGlobalFilter('')
+            setPagination((prev) => ({ ...prev, pageIndex: 0 }))
+          }}
+          placeholder={searchPlaceholder}
+          containerClassName="flex-1 min-w-[220px] max-w-sm"
+        />
 
         {filterSlot && <div className="flex flex-wrap items-center gap-2">{filterSlot}</div>}
       </div>
 
       {/* Table */}
       <div className="overflow-x-auto">
-        <table className="w-full border-collapse text-left text-xs sm:text-sm">
+        <table className="w-full border-collapse text-left">
           <thead>
             {table.getHeaderGroups().map((headerGroup) => (
               <tr
                 key={headerGroup.id}
-                className="border-b"
+                className="h-9 border-b"
                 style={{
                   backgroundColor: 'var(--color-surface-canvas)',
                   borderColor: 'var(--color-border-subtle)',
@@ -158,14 +137,14 @@ export function DataTable<TData extends RowData>({
                     <th
                       key={header.id}
                       scope="col"
-                      className="px-3.5 py-2.5 text-[11px] font-semibold uppercase tracking-wider whitespace-nowrap"
+                      className="px-4 text-overline whitespace-nowrap"
                       style={{ color: 'var(--color-ink-secondary)' }}
                     >
                       {header.isPlaceholder ? null : canSort ? (
                         <button
                           type="button"
                           onClick={header.column.getToggleSortingHandler()}
-                          className="inline-flex items-center gap-1 font-semibold uppercase tracking-wider hover:opacity-80 cursor-pointer"
+                          className="inline-flex items-center gap-1 text-overline hover:opacity-80 cursor-pointer"
                         >
                           <table.FlexRender header={header} />
                           {sortDir === 'asc' ? (
@@ -188,34 +167,28 @@ export function DataTable<TData extends RowData>({
 
           <tbody className="divide-y" style={{ borderColor: 'var(--color-border-subtle)' }}>
             {isLoading ? (
-              [1, 2, 3, 4, 5].map((rowIdx) => (
-                <tr key={rowIdx}>
-                  {columns.map((_, colIdx) => (
-                    <td key={colIdx} className="px-3.5 py-3">
-                      <div className="h-4 w-full max-w-[140px] animate-pulse rounded bg-slate-200" />
-                    </td>
-                  ))}
-                </tr>
-              ))
+              <tr>
+                <td colSpan={columns.length} className="p-0">
+                  <DataState kind="loading" rows={5} />
+                </td>
+              </tr>
             ) : pageRows.length === 0 ? (
               <tr>
-                <td colSpan={columns.length} className="px-4 py-10 text-center">
-                  <p className="text-sm font-medium" style={{ color: 'var(--color-ink-primary)' }}>
-                    {data.length === 0 ? emptyMessage : filteredEmptyMessage}
-                  </p>
-                  {data.length > 0 && hasActiveSearchOrFilter && (
-                    <button
-                      type="button"
-                      onClick={handleClearAll}
-                      className="mt-3 inline-flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-semibold cursor-pointer"
-                      style={{
-                        backgroundColor: 'var(--color-surface-subtle)',
-                        borderColor: 'var(--color-border-subtle)',
-                        color: 'var(--color-brand-primary)',
-                      }}
-                    >
-                      <span>Clear Filters</span>
-                    </button>
+                <td colSpan={columns.length} className="p-0">
+                  {data.length === 0 ? (
+                    <DataState
+                      kind="empty"
+                      title={emptyMessage}
+                      description={emptyDescription}
+                    />
+                  ) : (
+                    <DataState
+                      kind="no-results"
+                      title={filteredEmptyMessage}
+                      description={filteredEmptyDescription}
+                      actionLabel={hasActiveSearchOrFilter ? 'Clear filters' : undefined}
+                      onAction={hasActiveSearchOrFilter ? handleClearAll : undefined}
+                    />
                   )}
                 </td>
               </tr>
@@ -223,13 +196,13 @@ export function DataTable<TData extends RowData>({
               pageRows.map((row) => (
                 <tr
                   key={row.id}
-                  className="transition-colors hover:bg-[#F8FAF9]"
+                  className={`${bodyRowClass} transition-colors hover:bg-[var(--color-surface-hover)]`}
                   style={{ borderColor: 'var(--color-border-subtle)' }}
                 >
                   {row.getAllCells().map((cell) => (
                     <td
                       key={cell.id}
-                      className="px-3.5 py-2.5 align-middle"
+                      className="px-4 py-2 align-middle text-body-s"
                       style={{ color: 'var(--color-ink-primary)' }}
                     >
                       <table.FlexRender cell={cell} />
@@ -242,10 +215,10 @@ export function DataTable<TData extends RowData>({
         </table>
       </div>
 
-      {/* Pagination Footer */}
+      {/* Pagination Footer (56px, matching Figma 104:210) */}
       {!isLoading && filteredRowCount > 0 && (
         <div
-          className="flex flex-wrap items-center justify-between gap-2 border-t px-3.5 py-2.5 text-xs"
+          className="flex h-14 flex-wrap items-center justify-between gap-2 border-t px-4 text-caption"
           style={{
             borderColor: 'var(--color-border-subtle)',
             backgroundColor: 'var(--color-surface-canvas)',
@@ -256,42 +229,32 @@ export function DataTable<TData extends RowData>({
             Showing {startItem}–{endItem} of {filteredRowCount}
           </span>
 
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
+          <div className="flex items-center gap-2">
+            <Button
+              kind="secondary"
+              size="sm"
               onClick={() => table.previousPage()}
               disabled={!table.getCanPreviousPage()}
               aria-label="Previous page"
-              className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium cursor-pointer disabled:opacity-45"
-              style={{
-                backgroundColor: 'var(--color-surface-card)',
-                borderColor: 'var(--color-border-subtle)',
-                color: 'var(--color-ink-primary)',
-              }}
+              leftIcon={<ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />}
             >
-              <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Prev</span>
-            </button>
+              Prev
+            </Button>
 
             <span className="px-2 tabular-nums">
               Page {currentPageIndex + 1} of {pageCount}
             </span>
 
-            <button
-              type="button"
+            <Button
+              kind="secondary"
+              size="sm"
               onClick={() => table.nextPage()}
               disabled={!table.getCanNextPage()}
               aria-label="Next page"
-              className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium cursor-pointer disabled:opacity-45"
-              style={{
-                backgroundColor: 'var(--color-surface-card)',
-                borderColor: 'var(--color-border-subtle)',
-                color: 'var(--color-ink-primary)',
-              }}
+              rightIcon={<ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />}
             >
-              <span>Next</span>
-              <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
+              Next
+            </Button>
           </div>
         </div>
       )}

@@ -64,6 +64,138 @@ const STAFF_NAV_ITEMS: StaffNavItem[] = [
   },
 ]
 
+export interface StaffSidebarProps {
+  role: StaffRole
+  userName: string
+  onLogout?: () => void
+  /** Optional static active key for showcase/preview rendering outside nested routes. */
+  activeTo?: string
+  className?: string
+}
+
+export function StaffSidebar({
+  role,
+  userName,
+  onLogout,
+  activeTo,
+  className = '',
+}: StaffSidebarProps) {
+  const visibleNavItems = STAFF_NAV_ITEMS.filter((item) =>
+    hasStaffAccess(role, item.roles),
+  )
+
+  return (
+    <aside
+      className={`flex w-[264px] shrink-0 flex-col gap-7 px-5 pt-7 pb-6 ${className}`}
+      style={{
+        backgroundColor: 'var(--color-brand-primary)',
+        color: 'var(--color-ink-inverse)',
+      }}
+    >
+      <div className="space-y-1 px-1">
+        <span
+          className="block text-[17px] leading-6 font-medium"
+          style={{
+            fontFamily: 'var(--font-display)',
+            color: 'var(--color-ink-inverse)',
+          }}
+        >
+          Mt. Zion
+        </span>
+        <span
+          className="block text-[10px] font-semibold uppercase tracking-[0.14em]"
+          style={{ color: 'var(--color-brand-accent)' }}
+        >
+          Staff Portal
+        </span>
+      </div>
+
+      <nav className="flex-1 space-y-1" aria-label="Staff Navigation">
+        {visibleNavItems.map(({ to, label, icon: Icon, end }) => {
+          if (activeTo !== undefined) {
+            const isActive = activeTo === to
+            return (
+              <div
+                key={to}
+                className="flex items-center gap-2.5 rounded-[var(--radius-md)] px-3 py-2 text-label-m transition-colors"
+                style={{
+                  backgroundColor: isActive ? 'var(--color-sidebar-active-bg)' : 'transparent',
+                  color: isActive ? 'var(--color-ink-inverse)' : 'var(--color-sidebar-ink-muted)',
+                  fontWeight: isActive ? 600 : 500,
+                }}
+              >
+                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{label}</span>
+              </div>
+            )
+          }
+
+          return (
+            <NavLink
+              key={to}
+              to={to}
+              end={end}
+              className="flex items-center gap-2.5 rounded-[var(--radius-md)] px-3 py-2 text-label-m transition-colors hover:bg-[var(--color-sidebar-active-bg)]/60"
+              style={({ isActive }) => ({
+                backgroundColor: isActive ? 'var(--color-sidebar-active-bg)' : 'transparent',
+                color: isActive ? 'var(--color-ink-inverse)' : 'var(--color-sidebar-ink-muted)',
+                fontWeight: isActive ? 600 : 500,
+              })}
+            >
+              <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{label}</span>
+            </NavLink>
+          )
+        })}
+      </nav>
+
+      <div
+        className="space-y-3 border-t pt-4"
+        style={{ borderColor: 'var(--color-sidebar-active-bg)' }}
+      >
+        <div className="px-1">
+          <p
+            className="text-label-s truncate"
+            style={{ color: 'var(--color-ink-inverse)' }}
+          >
+            {userName}
+          </p>
+          <span
+            className="mt-1 inline-flex rounded-[var(--radius-sm)] px-2 py-0.5 text-[11px] font-medium"
+            style={{
+              backgroundColor: 'var(--color-sidebar-active-bg)',
+              color: 'var(--color-brand-accent)',
+            }}
+          >
+            Role: {role}
+          </span>
+        </div>
+
+        <div className="flex items-center justify-between gap-2 px-1">
+          <Link
+            to="/"
+            className="inline-flex items-center gap-1.5 text-label-s hover:underline"
+            style={{ color: 'var(--color-sidebar-ink-muted)' }}
+          >
+            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Customer Site</span>
+          </Link>
+
+          <button
+            type="button"
+            onClick={onLogout}
+            className="inline-flex items-center gap-1.5 rounded-[var(--radius-md)] px-2.5 py-1 text-label-s transition-colors hover:bg-[var(--color-sidebar-active-bg)] cursor-pointer"
+            style={{ color: 'var(--color-ink-inverse)' }}
+          >
+            <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Sign out</span>
+          </button>
+        </div>
+      </div>
+    </aside>
+  )
+}
+
 export function AppShellStaff() {
   const { user, isLoading, logout } = useAuth()
   const navigate = useNavigate()
@@ -71,7 +203,7 @@ export function AppShellStaff() {
   if (isLoading) {
     return (
       <div
-        className="flex min-h-screen items-center justify-center text-sm"
+        className="flex min-h-screen items-center justify-center text-body-m"
         style={{
           backgroundColor: 'var(--color-surface-canvas)',
           color: 'var(--color-ink-secondary)',
@@ -86,10 +218,6 @@ export function AppShellStaff() {
     return <Navigate to="/staff/login" replace />
   }
 
-  const visibleNavItems = STAFF_NAV_ITEMS.filter((item) =>
-    hasStaffAccess(user.role, item.roles),
-  )
-
   async function handleLogout() {
     await logout()
     navigate('/staff/login')
@@ -103,98 +231,13 @@ export function AppShellStaff() {
         color: 'var(--color-ink-primary)',
       }}
     >
-      <aside
-        className="flex w-64 shrink-0 flex-col border-r"
-        style={{
-          backgroundColor: 'var(--color-surface-card)',
-          borderColor: 'var(--color-border-subtle)',
-        }}
-      >
-        <div
-          className="border-b px-5 py-4"
-          style={{ borderColor: 'var(--color-border-subtle)' }}
-        >
-          <span
-            className="block text-base font-medium"
-            style={{
-              fontFamily: 'var(--font-display)',
-              color: 'var(--color-brand-primary)',
-            }}
-          >
-            Memorial Home Zion
-          </span>
-          <span
-            className="mt-0.5 block text-[11px] font-medium uppercase tracking-[0.12em]"
-            style={{ color: 'var(--color-ink-secondary)' }}
-          >
-            Staff Operations Portal
-          </span>
-        </div>
+      <StaffSidebar
+        role={user.role}
+        userName={user.name}
+        onLogout={() => void handleLogout()}
+      />
 
-        <nav className="flex-1 space-y-1 p-3" aria-label="Staff Navigation">
-          {visibleNavItems.map(({ to, label, icon: Icon, end }) => (
-            <NavLink
-              key={to}
-              to={to}
-              end={end}
-              className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors"
-              style={({ isActive }) => ({
-                backgroundColor: isActive ? 'var(--color-surface-subtle)' : 'transparent',
-                color: isActive ? 'var(--color-brand-primary)' : 'var(--color-ink-secondary)',
-              })}
-            >
-              <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{label}</span>
-            </NavLink>
-          ))}
-        </nav>
-
-        <div
-          className="border-t p-4 space-y-3"
-          style={{ borderColor: 'var(--color-border-subtle)' }}
-        >
-          <div>
-            <p className="text-xs font-medium truncate" style={{ color: 'var(--color-ink-primary)' }}>
-              {user.name}
-            </p>
-            <span
-              className="mt-1 inline-block rounded px-2 py-0.5 text-[11px] font-medium"
-              style={{
-                backgroundColor: 'var(--color-brand-accent-soft)',
-                color: 'var(--color-ink-primary)',
-              }}
-            >
-              {user.role}
-            </span>
-          </div>
-
-          <div className="flex items-center justify-between gap-2 pt-1">
-            <Link
-              to="/"
-              className="inline-flex items-center gap-1 text-xs font-medium hover:underline"
-              style={{ color: 'var(--color-brand-primary)' }}
-            >
-              <ExternalLink className="h-3.5 w-3.5" />
-              <span>Customer Site</span>
-            </Link>
-
-            <button
-              type="button"
-              onClick={() => void handleLogout()}
-              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors cursor-pointer"
-              style={{
-                color: 'var(--color-ink-secondary)',
-                backgroundColor: 'var(--color-surface-canvas)',
-              }}
-            >
-              <LogOut className="h-3.5 w-3.5" />
-              <span>Sign out</span>
-            </button>
-          </div>
-        </div>
-      </aside>
-
-      <main className="flex-1 p-4 sm:p-5 overflow-x-auto">
+      <main className="flex-1 p-4 sm:p-6 overflow-x-auto">
         <Outlet />
       </main>
     </div>

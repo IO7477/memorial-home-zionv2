@@ -3,6 +3,33 @@
 @import "leaflet/dist/leaflet.css";
 @import "maplibre-gl/dist/maplibre-gl.css";
 
+@theme inline {
+  --color-canvas: var(--color-surface-canvas);
+  --color-card: var(--color-surface-card);
+  --color-subtle: var(--color-surface-subtle);
+  --color-ink: var(--color-ink-primary);
+  --color-ink-muted: var(--color-ink-secondary);
+  --color-line: var(--color-border-subtle);
+  --color-brand: var(--color-brand-primary);
+  --color-brand-hover: var(--color-brand-primary-hover);
+  --color-accent: var(--color-brand-accent);
+  --color-accent-soft: var(--color-brand-accent-soft);
+
+  --radius-sm: var(--radius-sm);
+  --radius-md: var(--radius-md);
+  --radius-lg: var(--radius-lg);
+  --radius-xl: var(--radius-xl);
+  --radius-full: var(--radius-full);
+
+  --shadow-card: var(--shadow-card);
+  --shadow-popover: var(--shadow-popover);
+  --shadow-modal: var(--shadow-modal);
+
+  --font-display: var(--font-display);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+}
+
 @layer base {
   body {
     background-color: var(--color-surface-canvas);
@@ -10,6 +37,107 @@
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+  }
+
+  :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid var(--color-brand-primary);
+    outline-offset: 2px;
+  }
+}
+
+/* Figma Foundations Typography Scale (109:521) */
+@layer utilities {
+  .text-display-xl {
+    font-family: var(--font-display);
+    font-size: 40px;
+    line-height: 48px;
+    letter-spacing: -0.5px;
+    font-weight: 500;
+  }
+  .text-display-l {
+    font-family: var(--font-display);
+    font-size: 30px;
+    line-height: 36px;
+    letter-spacing: -0.3px;
+    font-weight: 500;
+  }
+  .text-display-m {
+    font-family: var(--font-display);
+    font-size: 24px;
+    line-height: 30px;
+    letter-spacing: -0.2px;
+    font-weight: 500;
+  }
+  .text-display-s {
+    font-family: var(--font-display);
+    font-size: 18px;
+    line-height: 24px;
+    letter-spacing: 0;
+    font-weight: 600;
+  }
+  .text-heading-m {
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 22px;
+    letter-spacing: 0;
+    font-weight: 600;
+  }
+  .text-heading-s {
+    font-family: var(--font-sans);
+    font-size: 13px;
+    line-height: 18px;
+    letter-spacing: 0;
+    font-weight: 600;
+  }
+  .text-body-m {
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 22px;
+    letter-spacing: 0;
+    font-weight: 400;
+  }
+  .text-body-s {
+    font-family: var(--font-sans);
+    font-size: 13px;
+    line-height: 20px;
+    letter-spacing: 0;
+    font-weight: 400;
+  }
+  .text-label-m {
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 20px;
+    letter-spacing: 0;
+    font-weight: 500;
+  }
+  .text-label-s {
+    font-family: var(--font-sans);
+    font-size: 12px;
+    line-height: 16px;
+    letter-spacing: 0;
+    font-weight: 500;
+  }
+  .text-caption {
+    font-family: var(--font-sans);
+    font-size: 12px;
+    line-height: 16px;
+    letter-spacing: 0;
+    font-weight: 400;
+  }
+  .text-overline {
+    font-family: var(--font-sans);
+    font-size: 11px;
+    line-height: 14px;
+    letter-spacing: 0.8px;
+    font-weight: 600;
+    text-transform: uppercase;
+  }
+  .text-mono-s {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 16px;
+    letter-spacing: 0;
+    font-weight: 500;
   }
 }
 
