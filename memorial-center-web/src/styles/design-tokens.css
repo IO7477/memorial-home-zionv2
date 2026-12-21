@@ -13,6 +13,12 @@
   /* Sidebar (Staff Portal — Forest Green shell) */
   --color-sidebar-ink-muted: #C9D9D0;
   --color-sidebar-active-bg: rgba(255, 255, 255, 0.14);
+  --color-sidebar-surface: rgba(255, 255, 255, 0.08);
+
+  /* Role Badge Palette */
+  --color-role-cashier: #7A4E9C;
+  --color-role-cashier-soft: #F3ECF8;
+  --color-role-cashier-border: #C9B2DE;
 
   /* Brand + Gold Accent */
   --color-brand-primary: #2E5E4E;    /* Forest Green */

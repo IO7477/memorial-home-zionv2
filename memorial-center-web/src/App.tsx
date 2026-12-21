@@ -3,13 +3,16 @@ import { Navigate, Route, Routes, useSearchParams } from 'react-router-dom'
 import { AppShellCustomer } from './components/AppShellCustomer'
 import { AppShellStaff } from './components/AppShellStaff'
 import { StaffRouteGuard } from './components/StaffRouteGuard'
+import { AccountPlaceholderPage } from './features/account/AccountPlaceholderPage'
+import { ForgotPasswordPage } from './features/auth/ForgotPasswordPage'
+import { LoginPage } from './features/auth/LoginPage'
+import { ResetPasswordPage } from './features/auth/ResetPasswordPage'
 import { CustomerPortalPage } from './features/customer/CustomerPortalPage'
 import { DeceasedRegistryPage } from './features/staff/DeceasedRegistryPage'
 import { InquiryQueuePage } from './features/staff/InquiryQueuePage'
 import { LotRegistryPage } from './features/staff/LotRegistryPage'
 import { PaymentsPage } from './features/staff/PaymentsPage'
 import { StaffDashboardPage } from './features/staff/StaffDashboardPage'
-import { StaffLoginPage } from './features/staff/StaffLoginPage'
 import { STAFF_ROUTE_PERMISSIONS } from './features/staff/staffPermissions'
 
 const StaffMapEditorPage = lazy(() =>
@@ -25,7 +28,7 @@ function MapRoute({ children }: { children: ReactNode }) {
     <Suspense
       fallback={
         <div
-          className="flex h-[60vh] items-center justify-center text-sm"
+          className="flex h-[60vh] items-center justify-center text-body-s"
           style={{ color: 'var(--color-ink-secondary)' }}
         >
           Loading park map…
@@ -63,7 +66,14 @@ function App() {
         />
       </Route>
 
-      <Route path="/staff/login" element={<StaffLoginPage />} />
+      {/* Unified authentication routes */}
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/login/forgot" element={<ForgotPasswordPage />} />
+      <Route path="/login/reset" element={<ResetPasswordPage />} />
+      <Route path="/staff/login" element={<Navigate to="/login" replace />} />
+
+      {/* Customer account stub (completed in Phase 3) */}
+      <Route path="/account" element={<AccountPlaceholderPage />} />
 
       {UiShowcasePage && (
         <Route
@@ -89,7 +99,10 @@ function App() {
         <Route
           index
           element={
-            <StaffRouteGuard allowedRoles={STAFF_ROUTE_PERMISSIONS.dashboard}>
+            <StaffRouteGuard
+              allowedRoles={STAFF_ROUTE_PERMISSIONS.dashboard}
+              pageName="Dashboard"
+            >
               <StaffDashboardPage />
             </StaffRouteGuard>
           }
@@ -97,7 +110,10 @@ function App() {
         <Route
           path="map"
           element={
-            <StaffRouteGuard allowedRoles={STAFF_ROUTE_PERMISSIONS.map}>
+            <StaffRouteGuard
+              allowedRoles={STAFF_ROUTE_PERMISSIONS.map}
+              pageName="Map Editor"
+            >
               <MapRoute>
                 <StaffMapEditorPage />
               </MapRoute>
@@ -107,7 +123,10 @@ function App() {
         <Route
           path="inquiries"
           element={
-            <StaffRouteGuard allowedRoles={STAFF_ROUTE_PERMISSIONS.inquiries}>
+            <StaffRouteGuard
+              allowedRoles={STAFF_ROUTE_PERMISSIONS.inquiries}
+              pageName="Inquiry Queue"
+            >
               <InquiryQueuePage />
             </StaffRouteGuard>
           }
@@ -115,7 +134,10 @@ function App() {
         <Route
           path="payments"
           element={
-            <StaffRouteGuard allowedRoles={STAFF_ROUTE_PERMISSIONS.payments}>
+            <StaffRouteGuard
+              allowedRoles={STAFF_ROUTE_PERMISSIONS.payments}
+              pageName="Payments"
+            >
               <PaymentsPage />
             </StaffRouteGuard>
           }
@@ -123,7 +145,10 @@ function App() {
         <Route
           path="lots"
           element={
-            <StaffRouteGuard allowedRoles={STAFF_ROUTE_PERMISSIONS.lots}>
+            <StaffRouteGuard
+              allowedRoles={STAFF_ROUTE_PERMISSIONS.lots}
+              pageName="Lot Registry"
+            >
               <LotRegistryPage />
             </StaffRouteGuard>
           }
@@ -131,7 +156,10 @@ function App() {
         <Route
           path="deceased"
           element={
-            <StaffRouteGuard allowedRoles={STAFF_ROUTE_PERMISSIONS.deceased}>
+            <StaffRouteGuard
+              allowedRoles={STAFF_ROUTE_PERMISSIONS.deceased}
+              pageName="Deceased Registry"
+            >
               <DeceasedRegistryPage />
             </StaffRouteGuard>
           }

@@ -48,7 +48,7 @@ export interface CustomerTopNavProps {
 
 export function CustomerTopNav({
   activeKey,
-  staffLinkTo = '/staff/login',
+  staffLinkTo = '/login',
   className = '',
 }: CustomerTopNavProps) {
   return (

@@ -249,7 +249,7 @@ export function SlideVisitFooter({ onScheduleVisit }: SlideVisitFooterProps) {
               <Link to="/?slide=packages" className="hover:underline">
                 Packages
               </Link>
-              <Link to="/staff/login" className="hover:underline">
+              <Link to="/login" className="hover:underline">
                 Staff Portal
               </Link>
             </div>

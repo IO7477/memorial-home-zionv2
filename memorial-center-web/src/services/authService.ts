@@ -1,13 +1,64 @@
-import { SEED_USERS } from '../data/seed'
-import type { User, UserRole } from '../types/schemas'
-import { readStorage, simulateLatency, STORAGE_KEYS, writeStorage } from './storage'
+import { MOCK_DEFAULT_PASSWORD, SEED_USERS } from '../data/seed'
+import type { User } from '../types/schemas'
+import {
+  generateId,
+  readStorage,
+  simulateLatency,
+  STORAGE_KEYS,
+  type StoredAuthState,
+  writeStorage,
+} from './storage'
 
-function findDemoUserForRole(role: UserRole): User {
-  const user = SEED_USERS.find((u) => u.role === role)
-  if (!user) {
-    throw new Error(`No demo user configured for role "${role}".`)
+export const MAX_LOGIN_ATTEMPTS = 5
+export const LOCKOUT_DURATION_MS = 15 * 60 * 1000
+export const RESET_TOKEN_TTL_MS = 30 * 60 * 1000
+
+export type AuthErrorCode =
+  | 'INVALID_CREDENTIALS'
+  | 'ACCOUNT_LOCKED'
+  | 'INVALID_RESET_TOKEN'
+
+export class AuthServiceError extends Error {
+  code: AuthErrorCode
+  remainingTries?: number
+  lockedUntil?: number
+
+  constructor(
+    code: AuthErrorCode,
+    message: string,
+    extra?: { remainingTries?: number; lockedUntil?: number },
+  ) {
+    super(message)
+    this.name = 'AuthServiceError'
+    this.code = code
+    this.remainingTries = extra?.remainingTries
+    this.lockedUntil = extra?.lockedUntil
   }
-  return { ...user }
+}
+
+export interface AuthAccountOverview extends User {
+  isLocked: boolean
+  failedAttempts: number
+  lockedUntil: number | null
+}
+
+function normalizeEmail(email: string): string {
+  return email.trim().toLowerCase()
+}
+
+function getAuthState(): StoredAuthState {
+  const raw = readStorage<Partial<StoredAuthState> | null>(STORAGE_KEYS.authState)
+  return {
+    passwordsByEmail: { ...(raw?.passwordsByEmail ?? {}) },
+    failedAttemptsByEmail: { ...(raw?.failedAttemptsByEmail ?? {}) },
+    lockedUntilByEmail: { ...(raw?.lockedUntilByEmail ?? {}) },
+    resetTokens: { ...(raw?.resetTokens ?? {}) },
+  }
+}
+
+function findUserByEmail(email: string): User | undefined {
+  const normalized = normalizeEmail(email)
+  return SEED_USERS.find((u) => normalizeEmail(u.email) === normalized)
 }
 
 export const authService = {
@@ -16,22 +67,140 @@ export const authService = {
     return readStorage<User | null>(STORAGE_KEYS.currentUser)
   },
 
-  async switchRole(role: UserRole): Promise<User> {
+  async signIn(email: string, password: string, keepSignedIn = false): Promise<User> {
     await simulateLatency()
-    const user = findDemoUserForRole(role)
-    writeStorage(STORAGE_KEYS.currentUser, user)
-    return user
+    const normalized = normalizeEmail(email)
+    const state = getAuthState()
+    const now = Date.now()
+
+    const existingLock = state.lockedUntilByEmail[normalized]
+    if (existingLock && existingLock > now) {
+      throw new AuthServiceError(
+        'ACCOUNT_LOCKED',
+        'Too many wrong passwords. Sign-in is paused for this account.',
+        { lockedUntil: existingLock, remainingTries: 0 },
+      )
+    }
+
+    if (existingLock && existingLock <= now) {
+      delete state.lockedUntilByEmail[normalized]
+      delete state.failedAttemptsByEmail[normalized]
+    }
+
+    const user = findUserByEmail(normalized)
+    const expectedPassword = state.passwordsByEmail[normalized] ?? MOCK_DEFAULT_PASSWORD
+
+    if (!user || password !== expectedPassword) {
+      const nextAttempts = (state.failedAttemptsByEmail[normalized] ?? 0) + 1
+      state.failedAttemptsByEmail[normalized] = nextAttempts
+
+      if (nextAttempts >= MAX_LOGIN_ATTEMPTS) {
+        const lockedUntil = now + LOCKOUT_DURATION_MS
+        state.lockedUntilByEmail[normalized] = lockedUntil
+        writeStorage(STORAGE_KEYS.authState, state)
+        throw new AuthServiceError(
+          'ACCOUNT_LOCKED',
+          'Too many wrong passwords. Sign-in is paused for this account.',
+          { lockedUntil, remainingTries: 0 },
+        )
+      }
+
+      writeStorage(STORAGE_KEYS.authState, state)
+      const remaining = MAX_LOGIN_ATTEMPTS - nextAttempts
+      throw new AuthServiceError(
+        'INVALID_CREDENTIALS',
+        `That email and password don’t match. ${remaining} ${remaining === 1 ? 'try' : 'tries'} left before the account is locked for 15 minutes.`,
+        { remainingTries: remaining },
+      )
+    }
+
+    delete state.failedAttemptsByEmail[normalized]
+    delete state.lockedUntilByEmail[normalized]
+    writeStorage(STORAGE_KEYS.authState, state)
+
+    // Mock session persistence (real backend will use keepSignedIn for cookie TTL)
+    void keepSignedIn
+    const sessionUser: User = { ...user }
+    writeStorage(STORAGE_KEYS.currentUser, sessionUser)
+    return sessionUser
   },
 
-  async loginAsDemoRole(role: UserRole): Promise<User> {
-    await simulateLatency()
-    const user = findDemoUserForRole(role)
-    writeStorage(STORAGE_KEYS.currentUser, user)
-    return user
-  },
-
-  async logout(): Promise<void> {
+  async signOut(): Promise<void> {
     await simulateLatency()
     writeStorage(STORAGE_KEYS.currentUser, null)
+  },
+
+  async requestPasswordReset(
+    email: string,
+  ): Promise<{ email: string; expiresInMinutes: number; resetToken: string }> {
+    await simulateLatency()
+    const normalized = normalizeEmail(email)
+    const state = getAuthState()
+    const resetToken = generateId('rst')
+    const expiresAt = Date.now() + RESET_TOKEN_TTL_MS
+
+    state.resetTokens[resetToken] = {
+      email: normalized,
+      expiresAt,
+    }
+    writeStorage(STORAGE_KEYS.authState, state)
+
+    return {
+      email: normalized,
+      expiresInMinutes: 30,
+      resetToken,
+    }
+  },
+
+  async resetPassword(token: string, newPassword: string): Promise<void> {
+    await simulateLatency()
+    const trimmedToken = token.trim()
+    const state = getAuthState()
+    const entry = state.resetTokens[trimmedToken]
+
+    if (!entry || entry.expiresAt <= Date.now()) {
+      if (entry) {
+        delete state.resetTokens[trimmedToken]
+        writeStorage(STORAGE_KEYS.authState, state)
+      }
+      throw new AuthServiceError(
+        'INVALID_RESET_TOKEN',
+        'This reset link has expired or is invalid. Please request a new reset link.',
+      )
+    }
+
+    const email = normalizeEmail(entry.email)
+    state.passwordsByEmail[email] = newPassword
+    delete state.failedAttemptsByEmail[email]
+    delete state.lockedUntilByEmail[email]
+    delete state.resetTokens[trimmedToken]
+    writeStorage(STORAGE_KEYS.authState, state)
+  },
+
+  async unlockAccount(email: string): Promise<void> {
+    await simulateLatency()
+    const normalized = normalizeEmail(email)
+    const state = getAuthState()
+    delete state.failedAttemptsByEmail[normalized]
+    delete state.lockedUntilByEmail[normalized]
+    writeStorage(STORAGE_KEYS.authState, state)
+  },
+
+  async getAuthOverview(): Promise<AuthAccountOverview[]> {
+    await simulateLatency()
+    const state = getAuthState()
+    const now = Date.now()
+
+    return SEED_USERS.map((user) => {
+      const key = normalizeEmail(user.email)
+      const lockedUntil = state.lockedUntilByEmail[key] ?? null
+      const isLocked = lockedUntil !== null && lockedUntil > now
+      return {
+        ...user,
+        isLocked,
+        failedAttempts: isLocked ? MAX_LOGIN_ATTEMPTS : (state.failedAttemptsByEmail[key] ?? 0),
+        lockedUntil: isLocked ? lockedUntil : null,
+      }
+    })
   },
 }

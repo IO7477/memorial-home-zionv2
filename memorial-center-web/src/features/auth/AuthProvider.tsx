@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { authService } from '../../services/authService'
-import type { UserRole } from '../../types/schemas'
 import { AuthContext } from './authContext'
 
 const AUTH_QUERY_KEY = ['auth', 'currentUser'] as const
@@ -14,41 +13,37 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     queryFn: () => authService.getCurrentUser(),
   })
 
-  const switchRoleMutation = useMutation({
-    mutationFn: (role: UserRole) => authService.switchRole(role),
+  const signInMutation = useMutation({
+    mutationFn: ({
+      email,
+      password,
+      keepSignedIn,
+    }: {
+      email: string
+      password: string
+      keepSignedIn?: boolean
+    }) => authService.signIn(email, password, keepSignedIn),
     onSuccess: (nextUser) => {
       queryClient.setQueryData(AUTH_QUERY_KEY, nextUser)
     },
   })
 
-  const loginMutation = useMutation({
-    mutationFn: (role: UserRole) => authService.loginAsDemoRole(role),
-    onSuccess: (nextUser) => {
-      queryClient.setQueryData(AUTH_QUERY_KEY, nextUser)
-    },
-  })
-
-  const logoutMutation = useMutation({
-    mutationFn: () => authService.logout(),
+  const signOutMutation = useMutation({
+    mutationFn: () => authService.signOut(),
     onSuccess: () => {
       queryClient.setQueryData(AUTH_QUERY_KEY, null)
     },
   })
-
-  const isSwitching =
-    switchRoleMutation.isPending ||
-    loginMutation.isPending ||
-    logoutMutation.isPending
 
   return (
     <AuthContext.Provider
       value={{
         user,
         isLoading,
-        isSwitching,
-        switchRole: switchRoleMutation.mutateAsync,
-        loginAsDemoRole: loginMutation.mutateAsync,
-        logout: logoutMutation.mutateAsync,
+        isPending: signInMutation.isPending || signOutMutation.isPending,
+        signIn: (email, password, keepSignedIn) =>
+          signInMutation.mutateAsync({ email, password, keepSignedIn }),
+        signOut: () => signOutMutation.mutateAsync(),
       }}
     >
       {children}

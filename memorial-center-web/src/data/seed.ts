@@ -27,35 +27,43 @@ import { MEMORY_LAWNS_6B_BLOCKS } from './sections/memoryLawns6b'
 import { PLAZA_OF_DIGNITY_1_BLOCKS } from './sections/plazaOfDignity1'
 import { PLAZA_OF_HOPE_1_BLOCKS } from './sections/plazaOfHope1'
 
+export const MOCK_DEFAULT_PASSWORD = 'Zion2026!'
+
 export const SEED_USERS: User[] = [
   {
     id: 'usr-admin-01',
-    name: 'Elena Reyes',
-    email: 'elena.reyes@memorialzion.ph',
+    name: 'Maria Reyes',
+    email: 'm.reyes@mtzion.ph',
     role: 'Admin',
   },
   {
     id: 'usr-manager-01',
-    name: 'David Santos',
-    email: 'david.santos@memorialzion.ph',
+    name: 'Antonio Cruz',
+    email: 'a.cruz@mtzion.ph',
     role: 'Manager',
   },
   {
     id: 'usr-sales-01',
-    name: 'Clara Mendoza',
-    email: 'clara.mendoza@memorialzion.ph',
+    name: 'Liza Mendoza',
+    email: 'l.mendoza@mtzion.ph',
+    role: 'Sales Agent',
+  },
+  {
+    id: 'usr-sales-02',
+    name: 'Ramon Santos',
+    email: 'r.santos@mtzion.ph',
     role: 'Sales Agent',
   },
   {
     id: 'usr-cashier-01',
-    name: 'Marco Villanueva',
-    email: 'marco.villanueva@memorialzion.ph',
+    name: 'Grace Dela Peña',
+    email: 'g.delapena@mtzion.ph',
     role: 'Cashier',
   },
   {
     id: 'usr-customer-01',
-    name: 'Guest Visitor',
-    email: 'visitor@example.com',
+    name: 'Maria Clara Santos',
+    email: 'maria.santos@gmail.com',
     role: 'Customer',
   },
 ]

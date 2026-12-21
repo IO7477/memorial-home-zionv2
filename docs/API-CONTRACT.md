@@ -28,7 +28,7 @@ Source of truth: `memorial-center-web/src/types/schemas.ts`.
 
 ### Enums & Shared Primitives
 - `UserRole`: `'Admin' | 'Manager' | 'Sales Agent' | 'Cashier' | 'Customer'`
-- `LotStatus`: `'Available' | 'Reserved' | 'Sold' | 'Occupied' | 'Maintenance'`
+- `LotStatus`: `'Available' | 'Reserved' | 'Sold' | 'Occupied' | 'Maintenance' | 'Not for Sale'`
 - `LotType`: `'Lawn Lot' | 'Garden Lot' | 'Family Estate' | 'Columbarium Niche'`
 - `LotTier`: `'Regular' | 'Premium' | 'Special Premium'`
 - `SectionCategory`: `'Lawn' | 'Family Estate'`
@@ -201,9 +201,23 @@ Base path suggestion: `/api/v1`. All responses return JSON; errors return `{ "me
 | Service Method | HTTP & Path | Request | Response | Notes |
 |---|---|---|---|---|
 | `authService.getCurrentUser()` | `GET /api/v1/auth/me` | — | `User \| null` | Returns `null` (`401` handled gracefully) when signed out |
-| `authService.loginAsDemoRole(role)` | `POST /api/v1/auth/login` | `{ email, password }` (prod) | `User` | Replace demo role picker with credential login in production |
-| `authService.switchRole(role)` | `POST /api/v1/auth/switch-role` | `{ role }` | `User` | Demo/staging only; remove in production |
-| `authService.logout()` | `POST /api/v1/auth/logout` | — | `204 No Content` | Clears session cookie/token |
+| `authService.signIn(email, password, keepSignedIn?)` | `POST /api/v1/auth/login` | `{ email, password, keepSignedIn? }` | `User` | Locks account for 15 minutes after 5 consecutive wrong passwords (`ACCOUNT_LOCKED`) |
+| `authService.signOut()` | `POST /api/v1/auth/logout` | — | `204 No Content` | Clears session cookie/token |
+| `authService.requestPasswordReset(email)` | `POST /api/v1/auth/forgot-password` | `{ email }` | `{ email, expiresInMinutes, resetToken? }` | Reset link expires after 30 minutes (`resetToken` is dev-mock only; real API emails it) |
+| `authService.resetPassword(token, newPassword)` | `POST /api/v1/auth/reset-password` | `{ token, newPassword }` | `204 No Content` | Validates token & expiry, updates password, clears lockout/failed attempts |
+| `authService.unlockAccount(email)` | `POST /api/v1/auth/unlock` | `{ email }` | `204 No Content` | `Admin` only; clears failed attempts & lockout |
+| `authService.getAuthOverview()` | `GET /api/v1/auth/accounts` | — | `AuthAccountOverview[]` | `Admin` only; returns `isLocked`, `failedAttempts`, `lockedUntil` |
+
+**Lockout & Password Rules**:
+- 5 consecutive failed sign-in attempts lock the account for 15 minutes (`MAX_LOGIN_ATTEMPTS = 5`, `LOCKOUT_DURATION_MS = 900_000`).
+- Failures 1–4 return `INVALID_CREDENTIALS` with `remainingTries` (`"4 tries left before the account is locked for 15 minutes."`).
+- Password reset requires at least 8 characters and 1 digit, and clears any active lockout.
+- **Dev Mock Accounts** (shared mock password: `Zion2026!`; no demo role picker in UI):
+  - `Admin`: `m.reyes@mtzion.ph` (Maria Reyes)
+  - `Manager`: `a.cruz@mtzion.ph` (Antonio Cruz)
+  - `Sales Agent`: `l.mendoza@mtzion.ph` (Liza Mendoza), `r.santos@mtzion.ph` (Ramon Santos)
+  - `Cashier`: `g.delapena@mtzion.ph` (Grace Dela Peña)
+  - `Customer`: `maria.santos@gmail.com` (Maria Clara Santos)
 
 ---
 

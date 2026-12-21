@@ -5,7 +5,6 @@ import {
   SEED_LOTS,
   SEED_PAYMENTS,
   SEED_SERVICE_PACKAGES,
-  SEED_USERS,
 } from '../data/seed'
 import type {
   DeceasedRecord,
@@ -14,7 +13,6 @@ import type {
   ParkSection,
   PaymentRecord,
   ServicePackage,
-  User,
 } from '../types/schemas'
 
 export const STORAGE_KEYS = {
@@ -24,8 +22,16 @@ export const STORAGE_KEYS = {
   inquiries: 'mhz_v9_inquiries',
   payments: 'mhz_v9_payments',
   packages: 'mhz_v9_packages',
-  currentUser: 'mhz_v9_current_user',
+  currentUser: 'mhz_v12_current_user',
+  authState: 'mhz_v12_auth_state',
 } as const
+
+export interface StoredAuthState {
+  passwordsByEmail: Record<string, string>
+  failedAttemptsByEmail: Record<string, number>
+  lockedUntilByEmail: Record<string, number>
+  resetTokens: Record<string, { email: string; expiresAt: number }>
+}
 
 export type StorageKey = (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS]
 
@@ -61,10 +67,13 @@ export function simulateLatency(minMs = 150, maxMs = 250): Promise<void> {
   })
 }
 
-function getDefaultCustomerUser(): User {
-  return cloneData(
-    SEED_USERS.find((u) => u.role === 'Customer') ?? SEED_USERS[SEED_USERS.length - 1],
-  )
+function createEmptyAuthState(): StoredAuthState {
+  return {
+    passwordsByEmail: {},
+    failedAttemptsByEmail: {},
+    lockedUntilByEmail: {},
+    resetTokens: {},
+  }
 }
 
 function getSeedForKey(key: StorageKey): unknown {
@@ -82,7 +91,9 @@ function getSeedForKey(key: StorageKey): unknown {
     case STORAGE_KEYS.packages:
       return cloneData<ServicePackage[]>(SEED_SERVICE_PACKAGES)
     case STORAGE_KEYS.currentUser:
-      return getDefaultCustomerUser()
+      return null
+    case STORAGE_KEYS.authState:
+      return createEmptyAuthState()
   }
 }
 

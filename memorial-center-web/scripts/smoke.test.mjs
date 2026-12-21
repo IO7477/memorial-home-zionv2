@@ -31,8 +31,10 @@ async function loadBundledAppModules() {
       SEED_INQUIRIES,
       SEED_LOTS,
       SEED_PAYMENTS,
+      MOCK_DEFAULT_PASSWORD,
     } from ${JSON.stringify(path.join(srcDir, 'data/seed.ts'))};
     export { resetDemoData } from ${JSON.stringify(path.join(srcDir, 'services/storage.ts'))};
+    export { authService, AuthServiceError } from ${JSON.stringify(path.join(srcDir, 'services/authService.ts'))};
     export { lotService } from ${JSON.stringify(path.join(srcDir, 'services/lotService.ts'))};
     export { inquiryService } from ${JSON.stringify(path.join(srcDir, 'services/inquiryService.ts'))};
     export { paymentService } from ${JSON.stringify(path.join(srcDir, 'services/paymentService.ts'))};
@@ -488,4 +490,66 @@ test('every road/path end is snapped: tees sit on the target centerline, corners
   for (const id of ['carnation', 'hydrangea', 'calla', 'rose', 'gardenia', 'tulip', 'tulip-west', 'ml6-south', 'chrys-link', 'east-link']) {
     assert.ok(connected.has(`${id}:start`) && connected.has(`${id}:end`), `${id} has a dangling end`)
   }
+})
+
+test('authService supports signIn, 5-attempt lockout countdown, unlock, resetPassword, and signOut', async () => {
+  await app.resetDemoData()
+  assert.equal(await app.authService.getCurrentUser(), null)
+
+  // 1-4 wrong attempts show remainingTries countdown
+  for (let i = 1; i <= 4; i++) {
+    await assert.rejects(
+      () => app.authService.signIn('r.santos@mtzion.ph', 'wrong-pass'),
+      (err) => {
+        assert.ok(err instanceof app.AuthServiceError)
+        assert.equal(err.code, 'INVALID_CREDENTIALS')
+        assert.equal(err.remainingTries, 5 - i)
+        return true
+      },
+    )
+  }
+
+  // 5th wrong attempt locks the account
+  await assert.rejects(
+    () => app.authService.signIn('r.santos@mtzion.ph', 'wrong-pass'),
+    (err) => {
+      assert.ok(err instanceof app.AuthServiceError)
+      assert.equal(err.code, 'ACCOUNT_LOCKED')
+      assert.ok(typeof err.lockedUntil === 'number' && err.lockedUntil > Date.now())
+      return true
+    },
+  )
+
+  const overviewLocked = await app.authService.getAuthOverview()
+  const ramonLocked = overviewLocked.find((u) => u.email === 'r.santos@mtzion.ph')
+  assert.equal(ramonLocked?.isLocked, true)
+
+  // Even the valid password is rejected while locked
+  await assert.rejects(
+    () => app.authService.signIn('r.santos@mtzion.ph', app.MOCK_DEFAULT_PASSWORD),
+    (err) => err instanceof app.AuthServiceError && err.code === 'ACCOUNT_LOCKED',
+  )
+
+  // Admin unlock restores access
+  await app.authService.unlockAccount('r.santos@mtzion.ph')
+  const signedIn = await app.authService.signIn('r.santos@mtzion.ph', app.MOCK_DEFAULT_PASSWORD)
+  assert.equal(signedIn.role, 'Sales Agent')
+  assert.equal((await app.authService.getCurrentUser())?.email, 'r.santos@mtzion.ph')
+
+  // signOut clears current user
+  await app.authService.signOut()
+  assert.equal(await app.authService.getCurrentUser(), null)
+
+  // Password reset updates password and clears any lockout
+  const resetReq = await app.authService.requestPasswordReset('maria.santos@gmail.com')
+  assert.equal(resetReq.expiresInMinutes, 30)
+  await app.authService.resetPassword(resetReq.resetToken, 'NewPass123')
+  await assert.rejects(
+    () => app.authService.signIn('maria.santos@gmail.com', app.MOCK_DEFAULT_PASSWORD),
+    (err) => err instanceof app.AuthServiceError && err.code === 'INVALID_CREDENTIALS',
+  )
+  const customerUser = await app.authService.signIn('maria.santos@gmail.com', 'NewPass123')
+  assert.equal(customerUser.role, 'Customer')
+
+  await app.resetDemoData()
 })
