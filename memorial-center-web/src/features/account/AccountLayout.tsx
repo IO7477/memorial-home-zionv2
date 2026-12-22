@@ -244,21 +244,21 @@ export function AccountLayout() {
               }}
             >
               <Link
-                to="/?slide=home"
+                to="/home?slide=home"
                 onClick={() => setPhoneMenuOpen(false)}
                 className="block rounded-[var(--radius-md)] px-3 py-2 text-label-m hover:bg-[var(--color-surface-subtle)]"
               >
                 Home
               </Link>
               <Link
-                to="/?slide=map&tab=browse"
+                to="/home?slide=map&tab=browse"
                 onClick={() => setPhoneMenuOpen(false)}
                 className="block rounded-[var(--radius-md)] px-3 py-2 text-label-m hover:bg-[var(--color-surface-subtle)]"
               >
                 Interactive Map
               </Link>
               <Link
-                to="/?slide=packages"
+                to="/home?slide=packages"
                 onClick={() => setPhoneMenuOpen(false)}
                 className="block rounded-[var(--radius-md)] px-3 py-2 text-label-m hover:bg-[var(--color-surface-subtle)]"
               >

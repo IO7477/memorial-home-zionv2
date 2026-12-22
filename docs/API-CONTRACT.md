@@ -265,4 +265,4 @@ Base path suggestion: `/api/v1`. All responses return JSON; errors return `{ "me
    - `Admin`, `Manager`: All routes (`/staff`, `/staff/map`, `/staff/inquiries`, `/staff/payments`, `/staff/lots`, `/staff/deceased`).
    - `Sales Agent`: `/staff`, `/staff/map` (edit), `/staff/inquiries`.
    - `Cashier`: `/staff`, `/staff/map` (read-only), `/staff/payments`.
-   - `Customer` / Unauthenticated: `/`, `/locator`, `/map` only.
+   - `Customer` / Unauthenticated: `/home`, `/locator`, `/map` only (`/` redirects to `/login`).

@@ -87,7 +87,7 @@ export function AccountOverviewPage() {
               </Button>
             </a>
           )}
-          <Link to="/?slide=map&tab=browse">
+          <Link to="/home?slide=map&tab=browse">
             <Button kind="primary">Explore lots</Button>
           </Link>
         </div>
@@ -111,10 +111,10 @@ export function AccountOverviewPage() {
               and payments will appear here.
             </p>
             <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
-              <Link to="/?slide=packages">
+              <Link to="/home?slide=packages">
                 <Button kind="secondary">Compare packages</Button>
               </Link>
-              <Link to="/?slide=map&tab=browse">
+              <Link to="/home?slide=map&tab=browse">
                 <Button kind="primary">Open the park map</Button>
               </Link>
             </div>
@@ -295,7 +295,7 @@ export function AccountOverviewPage() {
 
               {primaryLot && (
                 <Link
-                  to={`/?slide=map&section=${encodeURIComponent(primaryLot.sectionId)}&block=${encodeURIComponent(primaryLot.blockCode)}&lot=${encodeURIComponent(primaryLot.lotId)}`}
+                  to={`/home?slide=map&section=${encodeURIComponent(primaryLot.sectionId)}&block=${encodeURIComponent(primaryLot.blockCode)}&lot=${encodeURIComponent(primaryLot.lotId)}`}
                   className="inline-flex items-center gap-1 text-label-s font-semibold hover:underline"
                   style={{ color: 'var(--color-brand-primary)' }}
                 >

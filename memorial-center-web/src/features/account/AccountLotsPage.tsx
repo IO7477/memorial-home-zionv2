@@ -42,7 +42,7 @@ export function AccountLotsPage() {
           </p>
         </div>
 
-        <Link to="/?slide=map&tab=browse">
+        <Link to="/home?slide=map&tab=browse">
           <Button>Explore lots</Button>
         </Link>
       </header>
@@ -87,7 +87,7 @@ export function AccountLotsPage() {
             title="You don’t own a lot yet"
             description="Browse the park map or compare packages to find a plot."
             actionSlot={
-              <Link to="/?slide=map&tab=browse">
+              <Link to="/home?slide=map&tab=browse">
                 <Button>Open the park map</Button>
               </Link>
             }
@@ -98,7 +98,7 @@ export function AccountLotsPage() {
           {lots.map((lot) => {
             const plan = plansByLotId.get(lot.lotId)
             const totals = plan ? computePlanTotals(plan) : null
-            const mapHref = `/?slide=map&section=${encodeURIComponent(lot.sectionId)}&block=${encodeURIComponent(lot.blockCode)}&lot=${encodeURIComponent(lot.lotId)}`
+            const mapHref = `/home?slide=map&section=${encodeURIComponent(lot.sectionId)}&block=${encodeURIComponent(lot.blockCode)}&lot=${encodeURIComponent(lot.lotId)}`
 
             return (
               <article

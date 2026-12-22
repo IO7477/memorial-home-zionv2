@@ -31,6 +31,16 @@
 }
 
 @layer base {
+  /* Tailwind v4 defaults borders to currentColor; dividers (divide-y) and bare borders
+     should use the soft border token unless a component sets its own colour. */
+  *,
+  ::before,
+  ::after,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-border-subtle, currentColor);
+  }
+
   body {
     background-color: var(--color-surface-canvas);
     color: var(--color-ink-primary);

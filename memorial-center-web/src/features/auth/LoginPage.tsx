@@ -1,12 +1,13 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { animate } from 'animejs'
-import { Eye, EyeOff, Lock, Mail, ShieldAlert } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
+import { Eye, EyeOff, KeyRound, Lock, LogIn, Mail, ShieldAlert } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { Button } from '../../components/ui/Button'
 import { TextField } from '../../components/ui/TextField'
-import { AuthServiceError } from '../../services/authService'
+import { AuthServiceError, authService } from '../../services/authService'
 import { SignInSchema, type SignInFormValues } from '../../types/schemas'
 import { prefersReducedMotion } from '../../utils/motion'
 import { useAuth } from './authContext'
@@ -28,9 +29,17 @@ export function LoginPage() {
   const [nowMs, setNowMs] = useState<number | null>(null)
   const [passwordError, setPasswordError] = useState<string | null>(null)
 
+  const showSampleAccounts = import.meta.env.VITE_SHOW_SAMPLE_ACCOUNTS !== 'false'
+  const sampleAccountsQuery = useQuery({
+    queryKey: ['auth', 'sample-accounts'],
+    queryFn: () => authService.getSampleAccounts(),
+    enabled: showSampleAccounts,
+  })
+
   const {
     register,
     handleSubmit,
+    setValue,
     formState: { errors },
   } = useForm<SignInFormValues>({
     resolver: zodResolver(SignInSchema),
@@ -102,6 +111,12 @@ export function LoginPage() {
   }
 
   const isLocked = lockedUntil !== null
+
+  function signInAs(email: string, password: string) {
+    setValue('email', email, { shouldValidate: true })
+    setValue('password', password, { shouldValidate: true })
+    void onSubmit({ email, password, keepSignedIn: false })
+  }
 
   return (
     <AuthSplitLayout>
@@ -230,6 +245,60 @@ export function LoginPage() {
             {isPending ? 'Signing in…' : 'Sign in'}
           </Button>
         </form>
+
+        {showSampleAccounts && sampleAccountsQuery.data && sampleAccountsQuery.data.length > 0 && (
+          <section
+            aria-labelledby="sample-accounts-heading"
+            className="rounded-[var(--radius-lg)] border"
+            style={{ borderColor: 'var(--color-border-subtle)', backgroundColor: 'var(--color-surface-card)' }}
+          >
+            <div
+              className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3"
+              style={{ borderColor: 'var(--color-border-subtle)' }}
+            >
+              <h2 id="sample-accounts-heading" className="text-label-m" style={{ color: 'var(--color-ink-primary)' }}>
+                Sample accounts
+              </h2>
+              <p className="inline-flex items-center gap-1.5 text-caption" style={{ color: 'var(--color-ink-secondary)' }}>
+                <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                Password for all:{' '}
+                <code className="text-mono-s font-semibold" style={{ color: 'var(--color-ink-primary)' }}>
+                  {sampleAccountsQuery.data[0].password}
+                </code>
+              </p>
+            </div>
+            <ul className="divide-y divide-[var(--color-border-subtle)]">
+              {sampleAccountsQuery.data.map((acct) => (
+                <li key={acct.email} className="flex items-center justify-between gap-3 px-4 py-2.5">
+                  <div className="min-w-0">
+                    <p className="flex items-center gap-2 text-body-s">
+                      <span className="font-semibold" style={{ color: 'var(--color-ink-primary)' }}>
+                        {acct.role}
+                      </span>
+                      <span className="truncate" style={{ color: 'var(--color-ink-secondary)' }}>
+                        {acct.name}
+                      </span>
+                    </p>
+                    <p className="truncate text-mono-s" style={{ color: 'var(--color-ink-secondary)' }}>
+                      {acct.email}
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    kind="secondary"
+                    disabled={isPending}
+                    leftIcon={<LogIn className="h-3.5 w-3.5" aria-hidden="true" />}
+                    onClick={() => signInAs(acct.email, acct.password)}
+                    aria-label={`Sign in as ${acct.role}, ${acct.name}`}
+                  >
+                    Sign in
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         <div
           className="rounded-[var(--radius-lg)] px-4 py-5 space-y-1.5"

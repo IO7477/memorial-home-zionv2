@@ -27,7 +27,7 @@ export function AuthSplitLayout({ children }: AuthSplitLayoutProps) {
           color: 'var(--color-ink-inverse)',
         }}
       >
-        <Link to="/" className="flex items-center gap-3">
+        <Link to="/home" className="flex items-center gap-3">
           <ZionMark size={40} />
           <div className="min-w-0">
             <span
@@ -60,7 +60,7 @@ export function AuthSplitLayout({ children }: AuthSplitLayoutProps) {
           color: 'var(--color-ink-inverse)',
         }}
       >
-        <Link to="/" className="flex items-center gap-3 w-fit">
+        <Link to="/home" className="flex items-center gap-3 w-fit">
           <ZionMark size={48} />
           <div>
             <span
@@ -168,10 +168,10 @@ export function AuthSplitLayout({ children }: AuthSplitLayoutProps) {
           style={{ color: 'var(--color-ink-secondary)' }}
         >
           <span>© 2026 Mt. Zion Memorial Park</span>
-          <Link to="/?slide=visit" className="font-medium hover:underline">
+          <Link to="/home?slide=visit" className="font-medium hover:underline">
             Privacy
           </Link>
-          <Link to="/?slide=visit" className="font-medium hover:underline">
+          <Link to="/home?slide=visit" className="font-medium hover:underline">
             Contact the office
           </Link>
         </footer>

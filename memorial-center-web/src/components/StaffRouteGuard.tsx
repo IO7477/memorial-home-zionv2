@@ -117,7 +117,7 @@ export function StaffRouteGuard({
         pageName={pageName}
         primaryTo="/account"
         primaryLabel="Back to my account"
-        secondaryTo="/?slide=map"
+        secondaryTo="/home?slide=map"
         secondaryLabel="View park map"
       />
     )

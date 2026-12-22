@@ -225,13 +225,13 @@ export function SlideVisitFooter({ onScheduleVisit }: SlideVisitFooterProps) {
               className="flex flex-wrap items-center gap-5 text-label-s font-medium"
               style={{ color: 'var(--color-surface-subtle)' }}
             >
-              <Link to="/?slide=home" className="hover:underline">
+              <Link to="/home?slide=home" className="hover:underline">
                 Home
               </Link>
-              <Link to="/?slide=map" className="hover:underline">
+              <Link to="/home?slide=map" className="hover:underline">
                 Interactive Map
               </Link>
-              <Link to="/?slide=packages" className="hover:underline">
+              <Link to="/home?slide=packages" className="hover:underline">
                 Packages
               </Link>
               <Link to="/login" className="hover:underline">

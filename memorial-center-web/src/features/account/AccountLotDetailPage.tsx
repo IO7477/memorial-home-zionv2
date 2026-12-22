@@ -68,7 +68,7 @@ export function AccountLotDetailPage() {
     )
   }
 
-  const mapHref = `/?slide=map&section=${encodeURIComponent(lot.sectionId)}&block=${encodeURIComponent(lot.blockCode)}&lot=${encodeURIComponent(lot.lotId)}`
+  const mapHref = `/home?slide=map&section=${encodeURIComponent(lot.sectionId)}&block=${encodeURIComponent(lot.blockCode)}&lot=${encodeURIComponent(lot.lotId)}`
 
   return (
     <div className="space-y-6">

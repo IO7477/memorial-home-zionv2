@@ -7,10 +7,11 @@
 - **Validation**: Use **Zod** schemas in `src/types/schemas.ts` as the single source of truth for TypeScript types and **React Hook Form** validation.
 
 ## Portals & Routes
-- **Customer Portal** (`/`): Public, serene, responsive (desktop `1440px` + phone `390px`), 4-slide horizontal portal.
-  - `/` (`CustomerPortalPage` with `?slide=home|map|packages|visit`, `?tab=locator|browse`, `?section=`, `?block=`, `?lot=`, `?type=`)
-  - `/map` → redirects to `/?slide=map`
-  - `/locator` → redirects to `/?slide=map&tab=locator`
+- **Entry** (`/`): redirects to `/login`; signed-in users go on to `/account` or `/staff`. The sign-in page lists one sample account per role (hide with `VITE_SHOW_SAMPLE_ACCOUNTS=false`).
+- **Customer Portal** (`/home`): Public, serene, responsive (desktop `1440px` + phone `390px`), 4-slide horizontal portal.
+  - `/home` (`CustomerPortalPage` with `?slide=home|map|packages|visit`, `?tab=locator|browse`, `?section=`, `?block=`, `?lot=`, `?type=`)
+  - `/map` → redirects to `/home?slide=map`
+  - `/locator` → redirects to `/home?slide=map&tab=locator`
 - **Unified Authentication**:
   - `/login`, `/login/forgot`, `/login/reset` (5-attempt lockout with 15-min countdown; routes `Customer` → `/account`, staff → `/staff`)
   - `/staff/login` → redirects to `/login`

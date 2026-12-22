@@ -427,7 +427,7 @@ export function CashierDashboard() {
                   className="py-6"
                 />
               ) : (
-                <ul className="divide-y" style={{ borderColor: 'var(--color-border-subtle)' }}>
+                <ul className="divide-y divide-[var(--color-border-subtle)]">
                   {installments.rows.map((acct) => (
                     <li key={acct.lotId} className="flex items-center justify-between gap-3 py-3">
                       <div className="min-w-0">
@@ -499,7 +499,7 @@ export function CashierDashboard() {
                   className="py-6"
                 />
               ) : (
-                <ul className="divide-y" style={{ borderColor: 'var(--color-border-subtle)' }}>
+                <ul className="divide-y divide-[var(--color-border-subtle)]">
                   {stats.recentReceipts.map((p) => (
                     <li key={p.id} className="flex items-center justify-between gap-3 py-3">
                       <div className="flex min-w-0 items-center gap-2.5">

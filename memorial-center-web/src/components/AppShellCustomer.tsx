@@ -1,5 +1,5 @@
 import { BrandMark } from './BrandMark'
-import { ArrowRight, Bell, ChevronDown, Menu, X } from 'lucide-react'
+import { Bell, ChevronDown, Menu, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, Outlet, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../features/auth/authContext'
@@ -11,20 +11,20 @@ const NAV_ITEMS: ReadonlyArray<{
   label: string
   to: string
 }> = [
-  { key: 'home', label: 'Home', to: '/?slide=home' },
-  { key: 'map', label: 'Interactive Map', to: '/?slide=map&tab=browse' },
-  { key: 'packages', label: 'Packages', to: '/?slide=packages' },
+  { key: 'home', label: 'Home', to: '/home?slide=home' },
+  { key: 'map', label: 'Interactive Map', to: '/home?slide=map&tab=browse' },
+  { key: 'packages', label: 'Packages', to: '/home?slide=packages' },
 ]
 
 const PHONE_MENU_ITEMS: ReadonlyArray<{
   label: string
   to: string
 }> = [
-  { label: 'Home', to: '/?slide=home' },
-  { label: 'Interactive Map', to: '/?slide=map&tab=browse' },
-  { label: 'Find a loved one', to: '/?slide=map&tab=locator' },
-  { label: 'Packages', to: '/?slide=packages' },
-  { label: 'Visit us', to: '/?slide=visit' },
+  { label: 'Home', to: '/home?slide=home' },
+  { label: 'Interactive Map', to: '/home?slide=map&tab=browse' },
+  { label: 'Find a loved one', to: '/home?slide=map&tab=locator' },
+  { label: 'Packages', to: '/home?slide=packages' },
+  { label: 'Visit us', to: '/home?slide=visit' },
 ]
 
 function BrandLogoMark() {
@@ -53,7 +53,7 @@ export function CustomerTopNav({
       }}
     >
       <div className="mx-auto flex h-full max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-8 lg:px-20">
-        <Link to="/?slide=home" className="flex items-center gap-2.5 min-w-0">
+        <Link to="/home?slide=home" className="flex items-center gap-2.5 min-w-0">
           <BrandLogoMark />
           <span
             className="truncate text-[19px] font-semibold tracking-tight"
@@ -105,7 +105,6 @@ export function CustomerTopNav({
           }}
         >
           <span>{rightLabel}</span>
-          <ArrowRight className="h-3.5 w-3.5 hidden sm:inline" aria-hidden="true" />
         </Link>
       </div>
     </header>
@@ -138,7 +137,7 @@ export function CustomerAccountHeader({
       }}
     >
       <div className="mx-auto flex h-full max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-8 lg:px-20">
-        <Link to="/?slide=home" className="flex items-center gap-2.5 min-w-0">
+        <Link to="/home?slide=home" className="flex items-center gap-2.5 min-w-0">
           <BrandLogoMark />
           <span
             className="truncate text-[19px] font-semibold tracking-tight"
@@ -153,14 +152,14 @@ export function CustomerAccountHeader({
 
         <nav className="flex items-center gap-4 sm:gap-8" aria-label="Customer Account Navigation">
           <Link
-            to="/?slide=home"
+            to="/home?slide=home"
             className="py-2 text-label-m whitespace-nowrap"
             style={{ color: 'var(--color-ink-secondary)' }}
           >
             Home
           </Link>
           <Link
-            to="/?slide=map&tab=browse"
+            to="/home?slide=map&tab=browse"
             aria-current={activeKey === 'map' ? 'page' : undefined}
             className="relative py-2 text-label-m whitespace-nowrap"
             style={{
@@ -174,7 +173,7 @@ export function CustomerAccountHeader({
             Interactive Map
           </Link>
           <Link
-            to="/?slide=packages"
+            to="/home?slide=packages"
             className="py-2 text-label-m whitespace-nowrap"
             style={{ color: 'var(--color-ink-secondary)' }}
           >
@@ -269,7 +268,7 @@ export function PhoneTopBar({
         borderColor: 'var(--color-border-subtle)',
       }}
     >
-      <Link to="/?slide=home" className="flex items-center gap-2 min-w-0">
+      <Link to="/home?slide=home" className="flex items-center gap-2 min-w-0">
         <BrandLogoMark />
         <span
           className="truncate text-display-s"
@@ -384,7 +383,6 @@ export function AppShellCustomer() {
                 style={{ color: 'var(--color-brand-primary)' }}
               >
                 <span>{portalLabel}</span>
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
             </nav>
           </>

@@ -93,7 +93,7 @@ export function AccountHoldsPage() {
           </p>
         </div>
 
-        <Link to="/?slide=map&tab=browse">
+        <Link to="/home?slide=map&tab=browse">
           <Button>Request a new hold</Button>
         </Link>
       </header>
@@ -153,10 +153,10 @@ export function AccountHoldsPage() {
             description="Find a lot on the park map and tap Send Inquiry or Request 7-day Hold. Your requests and their status will show up here."
             actionSlot={
               <div className="flex flex-wrap justify-center gap-2">
-                <Link to="/?slide=packages">
+                <Link to="/home?slide=packages">
                   <Button kind="secondary">Compare packages</Button>
                 </Link>
-                <Link to="/?slide=map&tab=browse">
+                <Link to="/home?slide=map&tab=browse">
                   <Button kind="primary">Open the park map</Button>
                 </Link>
               </div>
@@ -170,7 +170,7 @@ export function AccountHoldsPage() {
             const isActive =
               item.status === 'Pending' || item.status === 'Approved - Awaiting Payment'
             const completedSteps = getActiveStep(item.status)
-            const mapHref = `/?slide=map&section=${encodeURIComponent(item.sectionId)}&lot=${encodeURIComponent(item.lotId)}`
+            const mapHref = `/home?slide=map&section=${encodeURIComponent(item.sectionId)}&lot=${encodeURIComponent(item.lotId)}`
 
             return (
               <article

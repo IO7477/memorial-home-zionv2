@@ -57,20 +57,23 @@ function CustomerPortalRedirect({
   const next = new URLSearchParams(searchParams)
   if (!next.has('slide')) next.set('slide', defaultSlide)
   if (defaultTab && !next.has('tab')) next.set('tab', defaultTab)
-  return <Navigate to={`/?${next.toString()}`} replace />
+  return <Navigate to={`/home?${next.toString()}`} replace />
 }
 
 function App() {
   return (
     <Routes>
       <Route element={<AppShellCustomer />}>
-        <Route path="/" element={<CustomerPortalPage />} />
+        <Route path="/home" element={<CustomerPortalPage />} />
         <Route path="/map" element={<CustomerPortalRedirect defaultSlide="map" />} />
         <Route
           path="/locator"
           element={<CustomerPortalRedirect defaultSlide="map" defaultTab="locator" />}
         />
       </Route>
+
+      {/* The app opens on sign-in; signed-in users are sent on to their portal from /login. */}
+      <Route path="/" element={<Navigate to="/login" replace />} />
 
       {/* Unified authentication routes */}
       <Route path="/login" element={<LoginPage />} />

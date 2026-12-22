@@ -61,7 +61,29 @@ function findUserByEmail(email: string): User | undefined {
   return SEED_USERS.find((u) => normalizeEmail(u.email) === normalized)
 }
 
+/** Hierarchy order for the sample-accounts list on the sign-in page. */
+const ROLE_ORDER: User['role'][] = ['Admin', 'Manager', 'Sales Agent', 'Cashier', 'Customer']
+
+export interface SampleAccount {
+  name: string
+  email: string
+  role: User['role']
+  password: string
+}
+
 export const authService = {
+  /**
+   * Demo-only: one sample account per role (the first seeded user of each role), for the
+   * sign-in page. A real backend has no such endpoint; hide the panel with
+   * VITE_SHOW_SAMPLE_ACCOUNTS=false.
+   */
+  async getSampleAccounts(): Promise<SampleAccount[]> {
+    return ROLE_ORDER.flatMap((role) => {
+      const user = SEED_USERS.find((u) => u.role === role)
+      return user ? [{ name: user.name, email: user.email, role, password: MOCK_DEFAULT_PASSWORD }] : []
+    })
+  },
+
   async getCurrentUser(): Promise<User | null> {
     await simulateLatency()
     return readStorage<User | null>(STORAGE_KEYS.currentUser)

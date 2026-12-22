@@ -235,7 +235,7 @@ export function StaffSidebar({
         </div>
 
         <Link
-          to="/"
+          to="/home"
           className="flex items-center justify-center gap-1.5 rounded-[var(--radius-md)] py-1.5 text-caption font-medium transition-colors hover:bg-[var(--color-sidebar-surface)]"
           style={{ color: 'var(--color-sidebar-ink-muted)' }}
         >
@@ -283,7 +283,7 @@ export function AppShellStaff() {
           pageName="the Staff Portal"
           primaryTo="/account"
           primaryLabel="Back to my account"
-          secondaryTo="/?slide=map"
+          secondaryTo="/home?slide=map"
           secondaryLabel="View park map"
         />
       </div>
