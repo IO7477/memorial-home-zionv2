@@ -1,47 +1,98 @@
 import { useQuery } from '@tanstack/react-query'
-import {
-  ArrowRight,
-  Calendar,
-  Clock,
-  CreditCard,
-  Download,
-  MapPin,
-  Tag,
-  TrendingUp,
-} from 'lucide-react'
+import { Calendar, ChevronRight, Download, Map as MapIcon, MapPin, Receipt, Tag, TrendingUp, Wallet } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Button } from '../../../components/ui/Button'
-import { DataState } from '../../../components/ui/DataState'
+import { InquiryStatusPill, StatusPill } from '../../../components/ui/StatusPill'
+import { Tab, TabList } from '../../../components/ui/Tab'
 import { useToast } from '../../../components/ui/toastContext'
 import { deceasedService } from '../../../services/deceasedService'
 import { inquiryService } from '../../../services/inquiryService'
 import { lotService } from '../../../services/lotService'
 import { paymentService } from '../../../services/paymentService'
 import { sectionService } from '../../../services/sectionService'
+import type { Lot, ParkSection } from '../../../types/schemas'
 import { useAuth } from '../../auth/authContext'
 import {
-  AnimatedNumber,
-  DashboardErrorBanner,
-  DashboardHeader,
-  DashboardSkeleton,
-  DonutRing,
-  NeedsAttentionStrip,
-  StatCard,
-  type AttentionItem,
-} from './DashboardPrimitives'
-import {
-  formatPhpCompact,
-  formatShortDate,
-  formatTodayLabel,
-  getFirstName,
-} from './dashboardFormat'
+  ActionQueueCard,
+  ActionQueueList,
+  ActionQueueRow,
+  DashboardCard,
+  DashboardShell,
+  KpiStatCard,
+  LotCodeChip,
+  ViewAllLink,
+  type CardState,
+} from './DashboardShell'
+import { formatCalendarDate, formatPhpCompact, formatShortDate, formatTodayLabel, getFirstName } from './dashboardFormat'
 
-function sectionGroup(name: string): string {
-  if (name.startsWith('Memory Lawns')) return 'Memory Lawns'
-  if (name.startsWith('Eternal Lawns')) return 'Eternal Lawns'
-  if (name.startsWith('Gentle Acres')) return 'Gentle Acres'
-  return 'Estates & plazas'
+/** Zones in park order. A lawn belongs to the first zone whose prefix its name starts with. */
+const ZONES: Array<{ name: string; prefixes: string[] }> = [
+  { name: 'Memory Lawns', prefixes: ['Memory Lawn'] },
+  { name: 'Eternal Lawns', prefixes: ['Eternal Lawn'] },
+  { name: 'Gentle Acres', prefixes: ['Gentle Acres'] },
+  { name: 'Emerald Lawns', prefixes: ['Emerald Lawn'] },
+  { name: 'Estates & Plazas', prefixes: [] },
+]
+
+function zoneOf(sectionName: string): string {
+  return ZONES.find((z) => z.prefixes.some((p) => sectionName.startsWith(p)))?.name ?? 'Estates & Plazas'
+}
+
+interface InventoryRow {
+  id: string
+  name: string
+  total: number
+  free: number
+  taken: number
+  takenPct: number
+}
+
+function summarize(id: string, name: string, lots: Lot[]): InventoryRow {
+  const taken = lots.filter((l) => l.status === 'Sold' || l.status === 'Occupied').length
+  return {
+    id,
+    name,
+    total: lots.length,
+    free: lots.filter((l) => l.status === 'Available').length,
+    taken,
+    takenPct: lots.length > 0 ? Math.round((taken / lots.length) * 100) : 0,
+  }
+}
+
+function buildInventory(sections: ParkSection[], lots: Lot[]) {
+  const lotsBySection = new Map<string, Lot[]>()
+  for (const lot of lots) {
+    const list = lotsBySection.get(lot.sectionId) ?? []
+    list.push(lot)
+    lotsBySection.set(lot.sectionId, list)
+  }
+  return ZONES.map((zone) => {
+    const zoneSections = sections
+      .filter((s) => zoneOf(s.name) === zone.name)
+      .sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }))
+    const lawns = zoneSections.map((s) => summarize(s.id, s.name, lotsBySection.get(s.id) ?? []))
+    const zoneLots = zoneSections.flatMap((s) => lotsBySection.get(s.id) ?? [])
+    return { ...summarize(zone.name, zone.name, zoneLots), lawns }
+  }).filter((z) => z.lawns.length > 0)
+}
+
+function queryState(q: { isLoading: boolean; isError: boolean }, isEmpty = false): CardState {
+  if (q.isLoading) return 'loading'
+  if (q.isError) return 'error'
+  return isEmpty ? 'empty' : 'ready'
+}
+
+function TakenBar({ pct, label }: { pct: number; label: string }) {
+  return (
+    <div
+      className="h-2 w-full min-w-[80px] overflow-hidden rounded-full bg-[var(--color-surface-subtle)]"
+      role="img"
+      aria-label={`${label}: ${pct}% taken`}
+    >
+      <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: 'var(--color-brand-primary)' }} />
+    </div>
+  )
 }
 
 export function ManagerDashboard() {
@@ -49,7 +100,8 @@ export function ManagerDashboard() {
   const navigate = useNavigate()
   const { toast } = useToast()
   const [search, setSearch] = useState('')
-  const [dismissedAlerts, setDismissedAlerts] = useState<string[]>([])
+  const [expanded, setExpanded] = useState<string[]>([])
+  const [feedTab, setFeedTab] = useState<'interments' | 'collections'>('interments')
 
   const sectionsQuery = useQuery({ queryKey: ['sections'], queryFn: () => sectionService.getAll() })
   const lotsQuery = useQuery({ queryKey: ['lots'], queryFn: () => lotService.getAll() })
@@ -57,473 +109,353 @@ export function ManagerDashboard() {
   const paymentsQuery = useQuery({ queryKey: ['payments'], queryFn: () => paymentService.getAll() })
   const deceasedQuery = useQuery({ queryKey: ['deceased'], queryFn: () => deceasedService.getAll() })
 
-  const isLoading =
-    sectionsQuery.isLoading ||
-    lotsQuery.isLoading ||
-    inquiriesQuery.isLoading ||
-    paymentsQuery.isLoading ||
-    deceasedQuery.isLoading
-  const isError =
-    sectionsQuery.isError ||
-    lotsQuery.isError ||
-    inquiriesQuery.isError ||
-    paymentsQuery.isError ||
-    deceasedQuery.isError
-
-  const stats = useMemo(() => {
+  const lotStats = useMemo(() => {
     const lots = lotsQuery.data ?? []
-    const sections = sectionsQuery.data ?? []
-    const inquiries = inquiriesQuery.data ?? []
-    const payments = paymentsQuery.data ?? []
-    const deceased = deceasedQuery.data ?? []
-
-    const available = lots.filter((l) => l.status === 'Available').length
-    const reserved = lots.filter((l) => l.status === 'Reserved').length
-    const sold = lots.filter((l) => l.status === 'Sold').length
-    const occupied = lots.filter((l) => l.status === 'Occupied').length
-    const total = lots.length
-    const collected = payments.reduce((sum, p) => sum + p.amount, 0)
-    const pctAvailable = total > 0 ? Math.round((available / total) * 100) : 0
-
-    const bySection = sections.map((sec) => {
-      const secLots = lots.filter((l) => l.sectionId === sec.id)
-      const secTotal = secLots.length
-      const secTaken = secLots.filter((l) => l.status === 'Sold' || l.status === 'Occupied').length
-      const secFree = secLots.filter((l) => l.status === 'Available').length
-      return {
-        id: sec.id,
-        name: sec.name,
-        total: secTotal,
-        free: secFree,
-        takenPct: secTotal > 0 ? Math.round((secTaken / secTotal) * 100) : 0,
-      }
-    })
-
-    const groupMap = new Map<string, { total: number; free: number; reserved: number; sold: number; occupied: number }>()
-    for (const sec of sections) {
-      const g = sectionGroup(sec.name)
-      const curr = groupMap.get(g) ?? { total: 0, free: 0, reserved: 0, sold: 0, occupied: 0 }
-      for (const l of lots) {
-        if (l.sectionId !== sec.id) continue
-        curr.total += 1
-        if (l.status === 'Available') curr.free += 1
-        if (l.status === 'Reserved') curr.reserved += 1
-        if (l.status === 'Sold') curr.sold += 1
-        if (l.status === 'Occupied') curr.occupied += 1
-      }
-      groupMap.set(g, curr)
-    }
-
-    const pendingInquiries = inquiries.filter((i) => i.status === 'Pending')
-    const awaitingPayment = inquiries.filter((i) => i.status === 'Approved - Awaiting Payment')
-
+    const count = (status: Lot['status']) => lots.filter((l) => l.status === status).length
+    const available = count('Available')
+    const sold = count('Sold')
+    const occupied = count('Occupied')
     return {
-      total,
       available,
-      reserved,
+      reserved: count('Reserved'),
       sold,
       occupied,
-      soldAndOccupied: sold + occupied,
-      collected,
-      pctAvailable,
-      bySection,
-      groups: [...groupMap.entries()].map(([name, data]) => ({ name, ...data })),
-      pendingInquiries,
-      awaitingPayment,
-      recentDeceased: deceased.slice(0, 5),
-      payments,
+      pctAvailable: lots.length > 0 ? Math.round((available / lots.length) * 100) : 0,
     }
-  }, [sectionsQuery.data, lotsQuery.data, inquiriesQuery.data, paymentsQuery.data, deceasedQuery.data])
+  }, [lotsQuery.data])
 
-  const attentionItems = useMemo<AttentionItem[]>(() => {
-    const items: AttentionItem[] = []
-    for (const inq of stats.pendingInquiries.slice(0, 2)) {
-      items.push({
-        id: `inq-${inq.id}`,
-        title: `${inq.type} on ${inq.lotCode}`,
-        subtitle: inq.customerName,
-        tone: 'warning',
-        icon: Tag,
-        actionLabel: 'Review',
-        onAction: () => navigate('/staff/inquiries'),
-      })
-    }
-    if (stats.awaitingPayment.length > 0) {
-      items.push({
-        id: 'awaiting-pay',
-        title: `${stats.awaitingPayment.length} approved hold${stats.awaitingPayment.length === 1 ? '' : 's'} awaiting payment`,
-        subtitle: 'Open Payments to record',
-        tone: 'info',
-        icon: CreditCard,
-        actionLabel: 'View',
-        onAction: () => navigate('/staff/payments'),
-      })
-    }
-    return items.filter((item) => !dismissedAlerts.includes(item.id))
-  }, [stats.pendingInquiries, stats.awaitingPayment.length, dismissedAlerts, navigate])
+  const payments = useMemo(
+    () => [...(paymentsQuery.data ?? [])].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+    [paymentsQuery.data],
+  )
+  const collectedTotal = useMemo(() => payments.reduce((sum, p) => sum + p.amount, 0), [payments])
 
-  const filteredSections = useMemo(() => {
-    const q = search.trim().toLowerCase()
-    if (!q) return stats.bySection
-    return stats.bySection.filter((sec) => sec.name.toLowerCase().includes(q))
-  }, [stats.bySection, search])
+  const inquiries = useMemo(() => inquiriesQuery.data ?? [], [inquiriesQuery.data])
+  const pending = useMemo(
+    () => inquiries.filter((i) => i.status === 'Pending').sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+    [inquiries],
+  )
+  const awaitingPayment = useMemo(() => inquiries.filter((i) => i.status === 'Approved - Awaiting Payment'), [inquiries])
+  const attentionCount = pending.length + awaitingPayment.length
+
+  const inventory = useMemo(
+    () => buildInventory(sectionsQuery.data ?? [], lotsQuery.data ?? []),
+    [sectionsQuery.data, lotsQuery.data],
+  )
+  const q = search.trim().toLowerCase()
+  const visibleInventory = useMemo(() => {
+    if (!q) return inventory
+    return inventory
+      .map((z) => (z.name.toLowerCase().includes(q) ? z : { ...z, lawns: z.lawns.filter((l) => l.name.toLowerCase().includes(q)) }))
+      .filter((z) => z.lawns.length > 0)
+  }, [inventory, q])
+
+  const interments = useMemo(
+    () => [...(deceasedQuery.data ?? [])].sort((a, b) => b.intermentDate.localeCompare(a.intermentDate)).slice(0, 5),
+    [deceasedQuery.data],
+  )
+
+  const lotsState = queryState(lotsQuery)
+  const inventoryState: CardState =
+    sectionsQuery.isLoading || lotsQuery.isLoading
+      ? 'loading'
+      : sectionsQuery.isError || lotsQuery.isError
+        ? 'error'
+        : visibleInventory.length === 0
+          ? 'empty'
+          : 'ready'
+
+  function toggleZone(name: string) {
+    setExpanded((prev) => (prev.includes(name) ? prev.filter((n) => n !== name) : [...prev, name]))
+  }
 
   function handleExportCsv() {
     const rows = [
-      ['Section', 'Total Lots', 'Available', 'Occupancy %'],
-      ...stats.bySection.map((s) => [s.name, String(s.total), String(s.free), String(s.takenPct)]),
+      ['Zone', 'Lawn', 'Total lots', 'Available', 'Sold or occupied', '% taken'],
+      ...inventory.flatMap((z) => z.lawns.map((l) => [z.name, l.name, l.total, l.free, l.taken, l.takenPct].map(String))),
     ]
     const csv = rows.map((r) => r.map((v) => `"${v.replaceAll('"', '""')}"`).join(',')).join('\n')
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
-    const url = URL.createObjectURL(blob)
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }))
     const a = document.createElement('a')
     a.href = url
     a.download = 'mt-zion-inventory-summary.csv'
     a.click()
     URL.revokeObjectURL(url)
-    toast({
-      type: 'success',
-      title: 'Report exported',
-      description: 'Downloaded mt-zion-inventory-summary.csv',
-    })
+    toast({ type: 'success', title: 'Report exported', description: 'Downloaded mt-zion-inventory-summary.csv' })
   }
 
-  function handleRetryAll() {
-    void sectionsQuery.refetch()
-    void lotsQuery.refetch()
-    void inquiriesQuery.refetch()
-    void paymentsQuery.refetch()
-    void deceasedQuery.refetch()
+  const subtitleParts = [formatTodayLabel()]
+  if (!inquiriesQuery.isLoading && !inquiriesQuery.isError) {
+    subtitleParts.push(
+      attentionCount > 0
+        ? `${pending.length} pending · ${awaitingPayment.length} awaiting payment`
+        : 'No requests waiting',
+    )
   }
 
   return (
-    <div className="space-y-6">
-      <DashboardHeader
-        greeting={`Good morning, ${getFirstName(user?.name)}`}
-        subtitle={`${formatTodayLabel()} · ${stats.pendingInquiries.length} inquiries waiting across ${sectionsQuery.data?.length ?? 0} sections.`}
-        searchValue={search}
-        onSearchChange={setSearch}
-        showBell
-        attentionItems={attentionItems}
-        onMarkAllRead={() => setDismissedAlerts(attentionItems.map((i) => i.id))}
-        primaryAction={
-          <Button
-            leftIcon={<Download className="h-4 w-4" aria-hidden="true" />}
-            onClick={handleExportCsv}
-          >
-            Export report
-          </Button>
-        }
-      />
-
-      {isError && (
-        <DashboardErrorBanner
-          message="Inventory couldn’t refresh. Please check your connection and retry."
-          onRetry={handleRetryAll}
-        />
-      )}
-
-      {isLoading ? (
-        <DashboardSkeleton />
-      ) : (
+    <DashboardShell
+      greeting={`Good morning, ${getFirstName(user?.name)}`}
+      subtitle={subtitleParts.join(' · ')}
+      search={{ value: search, onChange: setSearch, placeholder: 'Search zones and lawns…' }}
+      headerBadge={
+        !inquiriesQuery.isLoading && !inquiriesQuery.isError && attentionCount === 0 ? (
+          <StatusPill tone="success" size="sm">
+            All clear
+          </StatusPill>
+        ) : undefined
+      }
+      secondaryAction={
+        <Button
+          kind="secondary"
+          leftIcon={<Download className="h-4 w-4" aria-hidden="true" />}
+          onClick={handleExportCsv}
+          disabled={inventoryState === 'loading' || inventoryState === 'error'}
+        >
+          Export Report
+        </Button>
+      }
+      primaryAction={
+        <Button leftIcon={<MapIcon className="h-4 w-4" aria-hidden="true" />} onClick={() => navigate('/staff/map')}>
+          Open Map Editor
+        </Button>
+      }
+      kpis={
         <>
-          <section aria-label="Manager KPIs" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <StatCard
-              label="Available lots"
-              value={<AnimatedNumber value={stats.available} />}
-              subtext={`${stats.pctAvailable}% of the park`}
-              icon={MapPin}
-              sparkPoints={[80, 82, 79, 81, 80, 79, stats.pctAvailable]}
-            />
-            <StatCard
-              label="Reserved"
-              value={<AnimatedNumber value={stats.reserved} />}
-              subtext={`${stats.awaitingPayment.length} awaiting payment`}
-              subtextTone="warning"
-              icon={Tag}
-              iconTone="warning"
-              sparkPoints={[2, 4, 3, 5, 4, 6, stats.reserved]}
-              sparkColor="var(--color-lot-reserved)"
-            />
-            <StatCard
-              label="Sold & occupied"
-              value={<AnimatedNumber value={stats.soldAndOccupied} />}
-              subtext={`${stats.sold} sold · ${stats.occupied} occupied`}
-              subtextTone="positive"
-              icon={TrendingUp}
-              sparkPoints={[1, 2, 2, 3, 3, 4, stats.soldAndOccupied]}
-            />
-            <StatCard
-              label="Collected total"
-              value={<AnimatedNumber value={stats.collected} format={formatPhpCompact} />}
-              subtext={`${stats.payments.length} receipts recorded`}
-              subtextTone="positive"
-              icon={CreditCard}
-              sparkPoints={[0, 1, 1, 2, 3, 4, stats.payments.length]}
-            />
-          </section>
-
-          <NeedsAttentionStrip
-            label="Needs attention"
-            sublabel="Waiting on you"
-            items={attentionItems}
-            emptyMessage="All clear. No holds expiring, approvals waiting or overdue accounts."
+          <KpiStatCard
+            label="Available lots"
+            value={lotStats.available.toLocaleString('en-PH')}
+            sub={`${lotStats.pctAvailable}% of the park`}
+            icon={MapPin}
+            state={lotsState === 'empty' ? 'ready' : lotsState}
+            onRetry={() => void lotsQuery.refetch()}
           />
-
-          <div className="grid gap-5 lg:grid-cols-3">
-            {/* Inventory by lawn */}
-            <section
-              className="lg:col-span-2 rounded-[var(--radius-xl)] border p-6 space-y-4"
-              style={{
-                backgroundColor: 'var(--color-surface-card)',
-                borderColor: 'var(--color-border-subtle)',
-                boxShadow: 'var(--shadow-card)',
-              }}
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-heading-m" style={{ color: 'var(--color-ink-primary)' }}>
-                    Inventory by lawn
-                  </h2>
-                  <p className="text-caption" style={{ color: 'var(--color-ink-secondary)' }}>
-                    Select any lawn to open its blocks on the Map Editor
-                  </p>
-                </div>
-                <Link
-                  to="/staff/map"
-                  className="inline-flex items-center gap-1 text-label-s font-semibold hover:underline"
-                  style={{ color: 'var(--color-brand-primary)' }}
-                >
-                  <span>Open the map</span>
-                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </Link>
-              </div>
-
-              <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
-                {filteredSections.map((sec) => (
-                  <Link
-                    key={sec.id}
-                    to={`/staff/map?section=${encodeURIComponent(sec.id)}`}
-                    className="rounded-[var(--radius-md)] border p-3 transition-colors hover:bg-[var(--color-surface-hover)]"
-                    style={{
-                      borderColor: 'var(--color-border-subtle)',
-                      backgroundColor: 'var(--color-surface-canvas)',
-                    }}
-                  >
-                    <p className="truncate text-label-s font-semibold" style={{ color: 'var(--color-ink-primary)' }}>
-                      {sec.name}
-                    </p>
-                    <p className="mt-0.5 text-caption" style={{ color: 'var(--color-ink-secondary)' }}>
-                      {sec.free.toLocaleString('en-PH')} free · {sec.takenPct}% taken
-                    </p>
-                    <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--color-surface-subtle)]">
-                      <div
-                        className="h-full rounded-full"
-                        style={{
-                          width: `${Math.max(sec.takenPct, 2)}%`,
-                          backgroundColor: 'var(--color-brand-primary)',
-                        }}
-                      />
-                    </div>
-                  </Link>
-                ))}
-              </div>
-            </section>
-
-            {/* Park inventory donut */}
-            <section
-              className="rounded-[var(--radius-xl)] border p-6 space-y-5"
-              style={{
-                backgroundColor: 'var(--color-surface-card)',
-                borderColor: 'var(--color-border-subtle)',
-                boxShadow: 'var(--shadow-card)',
-              }}
-            >
-              <div>
-                <h2 className="text-heading-m" style={{ color: 'var(--color-ink-primary)' }}>
-                  Park inventory
-                </h2>
-                <p className="text-caption" style={{ color: 'var(--color-ink-secondary)' }}>
-                  {stats.total.toLocaleString('en-PH')} lots across {sectionsQuery.data?.length ?? 0} lawns
-                </p>
-              </div>
-
-              <div className="flex items-center gap-5">
-                <DonutRing
-                  size={124}
-                  strokeWidth={14}
-                  centerPrimary={`${stats.pctAvailable}%`}
-                  centerSecondary="available"
-                  segments={[
-                    { label: 'Available', value: stats.available, color: 'var(--color-lot-available)' },
-                    { label: 'Reserved', value: stats.reserved, color: 'var(--color-lot-reserved)' },
-                    { label: 'Sold', value: stats.sold, color: 'var(--color-lot-sold)' },
-                    { label: 'Occupied', value: stats.occupied, color: 'var(--color-lot-occupied)' },
-                  ]}
-                />
-
-                <dl className="flex-1 space-y-2 text-caption">
-                  {[
-                    { label: 'Available', val: stats.available, color: 'var(--color-lot-available)' },
-                    { label: 'Reserved', val: stats.reserved, color: 'var(--color-lot-reserved)' },
-                    { label: 'Sold', val: stats.sold, color: 'var(--color-lot-sold)' },
-                    { label: 'Occupied', val: stats.occupied, color: 'var(--color-lot-occupied)' },
-                  ].map((item) => (
-                    <div key={item.label} className="flex items-center justify-between gap-2">
-                      <dt className="flex items-center gap-1.5" style={{ color: 'var(--color-ink-secondary)' }}>
-                        <span className="h-2 w-2 rounded-full" style={{ backgroundColor: item.color }} />
-                        <span>{item.label}</span>
-                      </dt>
-                      <dd className="font-semibold tabular-nums" style={{ color: 'var(--color-ink-primary)' }}>
-                        {item.val.toLocaleString('en-PH')}
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-              </div>
-
-              <div className="space-y-3 border-t pt-4" style={{ borderColor: 'var(--color-border-subtle)' }}>
-                {stats.groups.map((grp) => {
-                  const pctFree = grp.total > 0 ? Math.round((grp.free / grp.total) * 100) : 0
-                  return (
-                    <div key={grp.name} className="space-y-1">
-                      <div className="flex items-center justify-between text-caption">
-                        <span className="font-medium" style={{ color: 'var(--color-ink-primary)' }}>
-                          {grp.name}
-                        </span>
-                        <span style={{ color: 'var(--color-ink-secondary)' }}>
-                          {grp.free.toLocaleString('en-PH')} free
-                        </span>
-                      </div>
-                      <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--color-surface-subtle)]">
-                        <div
-                          className="h-full rounded-full"
-                          style={{
-                            width: `${pctFree}%`,
-                            backgroundColor: 'var(--color-lot-available)',
-                          }}
-                        />
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-            </section>
-          </div>
-
-          <div className="grid gap-5 lg:grid-cols-2">
-            {/* Today at the park */}
-            <section
-              className="rounded-[var(--radius-xl)] border p-6 space-y-4"
-              style={{
-                backgroundColor: 'var(--color-surface-card)',
-                borderColor: 'var(--color-border-subtle)',
-                boxShadow: 'var(--shadow-card)',
-              }}
-            >
-              <div>
-                <h2 className="text-heading-m" style={{ color: 'var(--color-ink-primary)' }}>
-                  Today at the park
-                </h2>
-                <p className="text-caption" style={{ color: 'var(--color-ink-secondary)' }}>
-                  {stats.recentDeceased.length > 0
-                    ? `${stats.recentDeceased.length} recent interment records`
-                    : 'Nothing on the schedule'}
-                </p>
-              </div>
-
-              {stats.recentDeceased.length === 0 ? (
-                <DataState
-                  kind="empty"
-                  title="Nothing scheduled today"
-                  description="Interments, site visits and lot turnovers for today will appear here."
-                  className="py-6"
-                />
-              ) : (
-                <ul className="divide-y" style={{ borderColor: 'var(--color-border-subtle)' }}>
-                  {stats.recentDeceased.map((rec) => (
-                    <li key={rec.id} className="flex items-center justify-between gap-3 py-2.5">
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        <Calendar className="h-4 w-4 shrink-0" style={{ color: 'var(--color-brand-primary)' }} aria-hidden="true" />
-                        <div className="min-w-0">
-                          <p className="truncate text-label-m font-medium" style={{ color: 'var(--color-ink-primary)' }}>
-                            Interment — {rec.fullName}
-                          </p>
-                          <p className="truncate text-caption" style={{ color: 'var(--color-ink-secondary)' }}>
-                            {rec.section} · {rec.lotCode}
-                          </p>
-                        </div>
-                      </div>
-                      <span className="text-caption shrink-0" style={{ color: 'var(--color-ink-secondary)' }}>
-                        {formatShortDate(rec.intermentDate)}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-
-            {/* Collections summary */}
-            <section
-              className="rounded-[var(--radius-xl)] border p-6 space-y-4"
-              style={{
-                backgroundColor: 'var(--color-surface-card)',
-                borderColor: 'var(--color-border-subtle)',
-                boxShadow: 'var(--shadow-card)',
-              }}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-heading-m" style={{ color: 'var(--color-ink-primary)' }}>
-                    Collections
-                  </h2>
-                  <p className="text-caption" style={{ color: 'var(--color-ink-secondary)' }}>
-                    Recorded by cashiers
-                  </p>
-                </div>
-                <Link
-                  to="/staff/payments"
-                  className="inline-flex items-center gap-1 text-label-s font-semibold hover:underline"
-                  style={{ color: 'var(--color-brand-primary)' }}
-                >
-                  <span>All payments</span>
-                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </Link>
-              </div>
-
-              {stats.payments.length === 0 ? (
-                <DataState
-                  kind="empty"
-                  title="No payments recorded yet"
-                  description="Completed receipts logged by Cashiers will appear here."
-                  className="py-6"
-                />
-              ) : (
-                <ul className="divide-y" style={{ borderColor: 'var(--color-border-subtle)' }}>
-                  {stats.payments.slice(0, 4).map((p) => (
-                    <li key={p.id} className="flex items-center justify-between gap-3 py-2.5">
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        <Clock className="h-4 w-4 shrink-0" style={{ color: 'var(--color-lot-sold)' }} aria-hidden="true" />
-                        <div className="min-w-0">
-                          <p className="text-mono-s font-semibold" style={{ color: 'var(--color-ink-primary)' }}>
-                            {p.receiptNumber}
-                          </p>
-                          <p className="text-caption" style={{ color: 'var(--color-ink-secondary)' }}>
-                            {p.lotCode} · {p.method}
-                          </p>
-                        </div>
-                      </div>
-                      <span className="text-label-m font-semibold tabular-nums" style={{ color: 'var(--color-ink-primary)' }}>
-                        {formatPhpCompact(p.amount)}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-          </div>
+          <KpiStatCard
+            label="Sold & occupied"
+            value={(lotStats.sold + lotStats.occupied).toLocaleString('en-PH')}
+            sub={`${lotStats.sold.toLocaleString('en-PH')} sold · ${lotStats.occupied.toLocaleString('en-PH')} occupied`}
+            icon={TrendingUp}
+            state={lotsState === 'empty' ? 'ready' : lotsState}
+            onRetry={() => void lotsQuery.refetch()}
+          />
+          <KpiStatCard
+            label="Reserved"
+            value={lotStats.reserved.toLocaleString('en-PH')}
+            sub={inquiriesQuery.isError ? 'Holds unavailable' : `${awaitingPayment.length} awaiting payment`}
+            icon={Tag}
+            tone={awaitingPayment.length > 0 ? 'warning' : 'default'}
+            state={lotsQuery.isLoading || inquiriesQuery.isLoading ? 'loading' : lotsQuery.isError ? 'error' : 'ready'}
+            onRetry={() => void lotsQuery.refetch()}
+          />
+          <KpiStatCard
+            label="Collected total"
+            value={formatPhpCompact(collectedTotal)}
+            sub={`${payments.length.toLocaleString('en-PH')} receipts, all time`}
+            icon={Wallet}
+            state={paymentsQuery.isLoading ? 'loading' : paymentsQuery.isError ? 'error' : 'ready'}
+            onRetry={() => void paymentsQuery.refetch()}
+          />
         </>
-      )}
-    </div>
+      }
+      main={
+        <>
+          {(inquiriesQuery.isLoading || inquiriesQuery.isError || attentionCount > 0) && (
+            <ActionQueueCard
+              title="Needs attention"
+              description="Requests waiting on the team"
+              count={attentionCount}
+              viewAll={{ to: '/staff/inquiries', label: 'Open queue' }}
+              state={queryState(inquiriesQuery)}
+              onRetry={() => void inquiriesQuery.refetch()}
+              skeletonRows={3}
+            >
+              <ActionQueueList label="Needs attention">
+                {pending.slice(0, 3).map((inq) => (
+                  <ActionQueueRow
+                    key={inq.id}
+                    title={inq.customerName}
+                    subtitle={`${inq.type} · ${formatShortDate(inq.createdAt)}`}
+                    meta={
+                      <>
+                        <LotCodeChip code={inq.lotCode} />
+                        <InquiryStatusPill status={inq.status} />
+                      </>
+                    }
+                    actions={
+                      <Button size="sm" kind="secondary" onClick={() => navigate('/staff/inquiries')}>
+                        Review
+                      </Button>
+                    }
+                  />
+                ))}
+                {awaitingPayment.length > 0 && (
+                  <ActionQueueRow
+                    title={`${awaitingPayment.length} approved hold${awaitingPayment.length === 1 ? '' : 's'} awaiting payment`}
+                    subtitle="A cashier records the Official Receipt"
+                    actions={
+                      <Button size="sm" kind="secondary" onClick={() => navigate('/staff/payments')}>
+                        View payments
+                      </Button>
+                    }
+                  />
+                )}
+                {pending.length > 3 && (
+                  <li className="pt-3 text-caption" style={{ color: 'var(--color-ink-secondary)' }}>
+                    +{pending.length - 3} more pending in the Inquiry Queue
+                  </li>
+                )}
+              </ActionQueueList>
+            </ActionQueueCard>
+          )}
+
+          <DashboardCard
+            title="Inventory by zone"
+            description="Open a zone to see its lawns · select a lawn to edit it on the map"
+            headerRight={<ViewAllLink to="/staff/map">Open the map</ViewAllLink>}
+            state={inventoryState}
+            onRetry={() => {
+              void sectionsQuery.refetch()
+              void lotsQuery.refetch()
+            }}
+            empty={{ title: 'No lawns match your search', description: 'Try a zone or lawn name, e.g. “Memory”.' }}
+            skeletonRows={5}
+          >
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[520px] text-left">
+                <thead>
+                  <tr className="text-caption uppercase tracking-wide" style={{ color: 'var(--color-ink-secondary)' }}>
+                    <th scope="col" className="pb-2 font-semibold">Zone</th>
+                    <th scope="col" className="pb-2 text-right font-semibold">Free</th>
+                    <th scope="col" className="pb-2 pl-6 text-right font-semibold">Taken</th>
+                    <th scope="col" className="w-[34%] pb-2 pl-4 font-semibold">
+                      <span className="sr-only">Share taken</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {visibleInventory.map((zone) => {
+                    const isOpen = Boolean(q) || expanded.includes(zone.name)
+                    return [
+                      <tr key={zone.id}>
+                        <th scope="row" className="py-2.5 pr-3 font-normal">
+                          <button
+                            type="button"
+                            onClick={() => toggleZone(zone.name)}
+                            aria-expanded={isOpen}
+                            className="inline-flex min-h-[44px] items-center gap-2 text-left text-label-m lg:min-h-0 cursor-pointer"
+                            style={{ color: 'var(--color-ink-primary)' }}
+                          >
+                            <ChevronRight
+                              className={`h-4 w-4 shrink-0 transition-transform ${isOpen ? 'rotate-90' : ''}`}
+                              aria-hidden="true"
+                            />
+                            {zone.name}
+                            <span className="text-caption font-normal" style={{ color: 'var(--color-ink-secondary)' }}>
+                              {zone.lawns.length} {zone.lawns.length === 1 ? 'lawn' : 'lawns'}
+                            </span>
+                          </button>
+                        </th>
+                        <td className="py-2.5 text-right text-label-m tabular-nums">{zone.free.toLocaleString('en-PH')}</td>
+                        <td className="py-2.5 pl-6 text-right text-body-s tabular-nums">{zone.takenPct}%</td>
+                        <td className="py-2.5 pl-4">
+                          <TakenBar pct={zone.takenPct} label={zone.name} />
+                        </td>
+                      </tr>,
+                      ...(isOpen
+                        ? zone.lawns.map((lawn) => (
+                            <tr key={lawn.id} style={{ backgroundColor: 'var(--color-surface-canvas)' }}>
+                              <th scope="row" className="py-2 pl-8 pr-3 font-normal">
+                                <Link
+                                  to={`/staff/map?section=${encodeURIComponent(lawn.id)}`}
+                                  className="inline-flex min-h-[44px] items-center text-body-s hover:underline lg:min-h-0"
+                                  style={{ color: 'var(--color-brand-primary)' }}
+                                >
+                                  {lawn.name}
+                                </Link>
+                              </th>
+                              <td className="py-2 text-right text-body-s tabular-nums">{lawn.free.toLocaleString('en-PH')}</td>
+                              <td className="py-2 pl-6 text-right text-body-s tabular-nums">{lawn.takenPct}%</td>
+                              <td className="py-2 pl-4">
+                                <TakenBar pct={lawn.takenPct} label={lawn.name} />
+                              </td>
+                            </tr>
+                          ))
+                        : []),
+                    ]
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </DashboardCard>
+        </>
+      }
+      rail={
+        <DashboardCard
+          title="Recent activity"
+          toolbar={
+            <TabList label="Recent activity" className="-mt-1 gap-5">
+              <Tab active={feedTab === 'interments'} onClick={() => setFeedTab('interments')}>
+                Recent interments
+              </Tab>
+              <Tab active={feedTab === 'collections'} onClick={() => setFeedTab('collections')}>
+                Recent collections
+              </Tab>
+            </TabList>
+          }
+          state={
+            feedTab === 'interments'
+              ? queryState(deceasedQuery, interments.length === 0)
+              : queryState(paymentsQuery, payments.length === 0)
+          }
+          onRetry={() => void (feedTab === 'interments' ? deceasedQuery.refetch() : paymentsQuery.refetch())}
+          empty={
+            feedTab === 'interments'
+              ? { title: 'No interment records yet', icon: Calendar }
+              : { title: 'No receipts recorded yet', icon: Receipt }
+          }
+          footer={
+            feedTab === 'interments' ? (
+              <ViewAllLink to="/staff/deceased">View all interments</ViewAllLink>
+            ) : (
+              <ViewAllLink to="/staff/payments">View all payments</ViewAllLink>
+            )
+          }
+        >
+          <ul className="divide-y" aria-label={feedTab === 'interments' ? 'Recent interments' : 'Recent collections'}>
+            {feedTab === 'interments'
+              ? interments.map((rec) => (
+                  <li key={rec.id} className="flex items-start justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
+                    <div className="min-w-0">
+                      <p className="text-label-m break-words" style={{ color: 'var(--color-ink-primary)' }}>
+                        {rec.fullName}
+                      </p>
+                      <p className="text-caption tabular-nums" style={{ color: 'var(--color-ink-secondary)' }}>
+                        {rec.section} · {rec.lotCode}
+                      </p>
+                    </div>
+                    <span className="shrink-0 whitespace-nowrap text-caption tabular-nums" style={{ color: 'var(--color-ink-secondary)' }}>
+                      {formatCalendarDate(rec.intermentDate)}
+                    </span>
+                  </li>
+                ))
+              : payments.slice(0, 5).map((p) => (
+                  <li key={p.id} className="flex items-start justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
+                    <div className="min-w-0">
+                      <p className="text-mono-s font-semibold tabular-nums" style={{ color: 'var(--color-ink-primary)' }}>
+                        {p.receiptNumber}
+                      </p>
+                      <p className="text-caption tabular-nums" style={{ color: 'var(--color-ink-secondary)' }}>
+                        {p.lotCode} · {p.method} · {formatShortDate(p.createdAt)}
+                      </p>
+                    </div>
+                    <span className="shrink-0 whitespace-nowrap text-label-m tabular-nums" style={{ color: 'var(--color-ink-primary)' }}>
+                      {formatPhpCompact(p.amount)}
+                    </span>
+                  </li>
+                ))}
+          </ul>
+        </DashboardCard>
+      }
+    />
   )
 }
