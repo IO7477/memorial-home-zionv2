@@ -1,3 +1,4 @@
+import { DashboardKitShowcase } from './DashboardKitShowcase'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Mail, Plus, Search, Trash2 } from 'lucide-react'
 import { useState } from 'react'
@@ -606,6 +607,13 @@ export function UiShowcasePage() {
               />
             </div>
           </div>
+        </SectionCard>
+
+        <SectionCard
+          title="Dashboard kit"
+          subtitle="DashboardShell · KpiStatCard · ActionQueueCard · StatusPill — switch states to check loading, empty and error"
+        >
+          <DashboardKitShowcase />
         </SectionCard>
       </div>
     </div>

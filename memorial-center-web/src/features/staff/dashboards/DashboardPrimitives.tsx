@@ -67,16 +67,22 @@ export function DashboardHeader({
   onSearchChange,
   searchPlaceholder = 'Search people, lots, receipts…',
   primaryAction,
+  secondaryAction,
+  headerBadge,
   attentionItems,
   showBell = false,
   onMarkAllRead,
 }: {
   greeting: string
   subtitle: string
-  searchValue: string
-  onSearchChange: (value: string) => void
+  /** Omit both to hide the search field. */
+  searchValue?: string
+  onSearchChange?: (value: string) => void
   searchPlaceholder?: string
   primaryAction?: ReactNode
+  secondaryAction?: ReactNode
+  /** Small status next to the greeting, e.g. an "All clear" pill. */
+  headerBadge?: ReactNode
   attentionItems?: AttentionItem[]
   showBell?: boolean
   onMarkAllRead?: () => void
@@ -107,25 +113,30 @@ export function DashboardHeader({
   return (
     <header className="flex flex-wrap items-start justify-between gap-4">
       <div className="min-w-0 space-y-1">
-        <h1
-          className="text-display-l leading-tight"
-          style={{ color: 'var(--color-ink-primary)' }}
-        >
-          {greeting}
-        </h1>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <h1
+            className="text-display-l leading-tight"
+            style={{ color: 'var(--color-ink-primary)' }}
+          >
+            {greeting}
+          </h1>
+          {headerBadge}
+        </div>
         <p className="text-body-s" style={{ color: 'var(--color-ink-secondary)' }}>
           {subtitle}
         </p>
       </div>
 
       <div className="flex flex-wrap items-center gap-2.5">
-        <SearchField
-          value={searchValue}
-          onChange={(e) => onSearchChange(e.target.value)}
-          onClear={() => onSearchChange('')}
-          placeholder={searchPlaceholder}
-          className="w-full sm:w-[240px]"
-        />
+        {onSearchChange && (
+          <SearchField
+            value={searchValue ?? ''}
+            onChange={(e) => onSearchChange(e.target.value)}
+            onClear={() => onSearchChange('')}
+            placeholder={searchPlaceholder}
+            className="w-full sm:w-[240px]"
+          />
+        )}
 
         {showBell && (
           <div ref={popoverRef} className="relative">
@@ -254,6 +265,7 @@ export function DashboardHeader({
           </div>
         )}
 
+        {secondaryAction}
         {primaryAction}
       </div>
     </header>
