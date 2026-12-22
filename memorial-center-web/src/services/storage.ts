@@ -374,6 +374,35 @@ export function ensureSeeded(): void {
   }
 }
 
+/**
+ * Record lists saved in the browser are checked against their schema when read back. A record
+ * an older build saved in a different shape is skipped (and the list re-saved without it), so
+ * one bad record can't crash every page that lists them.
+ */
+const STRING_FIELDS: Partial<Record<StorageKey, string[]>> = {
+  [STORAGE_KEYS.inquiries]: ['id', 'lotId', 'lotCode', 'customerName', 'type', 'status', 'createdAt'],
+  [STORAGE_KEYS.payments]: ['id', 'lotId', 'lotCode', 'receiptNumber', 'method', 'recordedBy', 'createdAt'],
+  [STORAGE_KEYS.deceased]: ['id', 'fullName', 'lotId', 'lotCode', 'section', 'intermentDate'],
+}
+
+function isUsableRecord(key: StorageKey, item: unknown): boolean {
+  if (!item || typeof item !== 'object') return false
+  const record = item as Record<string, unknown>
+  if (key === STORAGE_KEYS.payments && typeof record.amount !== 'number') return false
+  return (STRING_FIELDS[key] ?? []).every((field) => typeof record[field] === 'string' && record[field] !== '')
+}
+
+function keepValidRecords(key: StorageKey, parsed: unknown): unknown {
+  if (!STRING_FIELDS[key]) return parsed
+  if (!Array.isArray(parsed)) return getSeedForKey(key)
+  const valid = parsed.filter((item) => isUsableRecord(key, item))
+  if (valid.length !== parsed.length) {
+    console.warn(`Skipped ${parsed.length - valid.length} saved ${key} record(s) that no longer fit the app.`)
+    safeSetBrowserItem(key, JSON.stringify(valid))
+  }
+  return valid
+}
+
 export function readStorage<T>(key: StorageKey): T {
   ensureSeeded()
   if (parsedCache.has(key)) {
@@ -414,7 +443,7 @@ export function readStorage<T>(key: StorageKey): T {
   }
 
   try {
-    const parsed = JSON.parse(raw) as T
+    const parsed = keepValidRecords(key, JSON.parse(raw)) as T
     parsedCache.set(key, parsed)
     return parsed
   } catch {
