@@ -334,6 +334,7 @@ export function PaymentsPage() {
           </h2>
 
           <DataTable
+            mobileTitleColumn="customer"
             data={filteredPayments}
             columns={columns}
             isLoading={paymentsQuery.isLoading}

@@ -396,6 +396,7 @@ export function DeceasedRegistryPage() {
 
       {!hasError && (
         <DataTable
+            mobileTitleColumn="fullName"
           data={filteredRecords}
           columns={columns}
           isLoading={deceasedQuery.isLoading}

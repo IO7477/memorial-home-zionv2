@@ -6,10 +6,14 @@ import {
   LayoutDashboard,
   LogOut,
   MapPin,
+  Menu,
   MessageSquare,
   Trees,
+  X,
 } from 'lucide-react'
-import { Link, Navigate, NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../features/auth/authContext'
 import {
   hasStaffAccess,
@@ -109,6 +113,8 @@ export interface StaffSidebarProps {
   onLogout?: () => void
   /** Optional static active key for showcase/preview rendering outside nested routes. */
   activeTo?: string
+  /** Called after a link is followed (closes the phone menu). */
+  onNavigate?: () => void
   className?: string
 }
 
@@ -117,6 +123,7 @@ export function StaffSidebar({
   userName,
   onLogout,
   activeTo,
+  onNavigate,
   className = '',
 }: StaffSidebarProps) {
   const visibleNavItems = STAFF_NAV_ITEMS.filter((item) =>
@@ -177,7 +184,8 @@ export function StaffSidebar({
               key={to}
               to={to}
               end={end}
-              className="flex h-[42px] items-center gap-3 rounded-[var(--radius-lg)] px-3.5 text-label-m transition-colors hover:bg-[var(--color-sidebar-active-bg)]/60"
+              onClick={onNavigate}
+              className="flex h-11 lg:h-[42px] items-center gap-3 rounded-[var(--radius-lg)] px-3.5 text-label-m transition-colors hover:bg-[var(--color-sidebar-active-bg)]/60"
               style={({ isActive }) => ({
                 backgroundColor: isActive ? 'var(--color-sidebar-active-bg)' : 'transparent',
                 color: isActive ? 'var(--color-ink-inverse)' : 'var(--color-sidebar-ink-muted)',
@@ -227,7 +235,7 @@ export function StaffSidebar({
             onClick={onLogout}
             aria-label="Sign out"
             title="Sign out"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-md)] transition-colors hover:bg-[var(--color-sidebar-active-bg)] cursor-pointer"
+            className="flex h-11 w-11 lg:h-8 lg:w-8 shrink-0 items-center justify-center rounded-[var(--radius-md)] transition-colors hover:bg-[var(--color-sidebar-active-bg)] cursor-pointer"
             style={{ color: 'var(--color-sidebar-ink-muted)' }}
           >
             <LogOut className="h-4 w-4" aria-hidden="true" />
@@ -236,7 +244,8 @@ export function StaffSidebar({
 
         <Link
           to="/home"
-          className="flex items-center justify-center gap-1.5 rounded-[var(--radius-md)] py-1.5 text-caption font-medium transition-colors hover:bg-[var(--color-sidebar-surface)]"
+          onClick={onNavigate}
+          className="flex min-h-[44px] lg:min-h-0 items-center justify-center gap-1.5 rounded-[var(--radius-md)] py-1.5 text-caption font-medium transition-colors hover:bg-[var(--color-sidebar-surface)]"
           style={{ color: 'var(--color-sidebar-ink-muted)' }}
         >
           <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
@@ -244,6 +253,145 @@ export function StaffSidebar({
         </Link>
       </div>
     </aside>
+  )
+}
+
+/** Current page title for the phone top bar. */
+function usePageTitle(role: StaffRole): string {
+  const { pathname } = useLocation()
+  const match = STAFF_NAV_ITEMS.filter((item) => hasStaffAccess(role, item.roles)).find((item) =>
+    item.end ? pathname === item.to : pathname === item.to || pathname.startsWith(`${item.to}/`),
+  )
+  return match?.label ?? 'Staff Portal'
+}
+
+/**
+ * Below lg the sidebar becomes a slide-out menu behind a slim top bar. Same sidebar, same
+ * colours; the drawer traps focus, closes on Escape, on the backdrop and on navigation.
+ */
+function StaffMobileNav({ role, userName, onLogout }: { role: StaffRole; userName: string; onLogout: () => void }) {
+  const [open, setOpen] = useState(false)
+  const title = usePageTitle(role)
+  const { pathname } = useLocation()
+  const panelRef = useRef<HTMLDivElement | null>(null)
+  const buttonRef = useRef<HTMLButtonElement | null>(null)
+
+  // Close when the route changes (e.g. browser back while the menu is open).
+  const [lastPath, setLastPath] = useState(pathname)
+  if (pathname !== lastPath) {
+    setLastPath(pathname)
+    if (open) setOpen(false)
+  }
+
+  useEffect(() => {
+    if (!open) return
+    const panel = panelRef.current
+    const opener = buttonRef.current
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    panel?.querySelector<HTMLElement>('a, button')?.focus()
+
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        setOpen(false)
+        return
+      }
+      if (e.key !== 'Tab' || !panel) return
+      const items = [...panel.querySelectorAll<HTMLElement>('a[href], button:not([disabled])')]
+      if (items.length === 0) return
+      const first = items[0]
+      const last = items[items.length - 1]
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault()
+        last.focus()
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault()
+        first.focus()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      document.body.style.overflow = previousOverflow
+      opener?.focus()
+    }
+  }, [open])
+
+  return (
+    <>
+      <header
+        className="sticky top-0 z-30 flex h-14 items-center gap-3 px-3 lg:hidden"
+        style={{ backgroundColor: 'var(--color-brand-primary)', color: 'var(--color-ink-inverse)' }}
+      >
+        <button
+          ref={buttonRef}
+          type="button"
+          onClick={() => setOpen(true)}
+          aria-label="Open menu"
+          aria-expanded={open}
+          aria-controls="staff-mobile-menu"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-md)] transition-colors hover:bg-[var(--color-sidebar-active-bg)] cursor-pointer"
+        >
+          <Menu className="h-5 w-5" aria-hidden="true" />
+        </button>
+        <BrandMark size={28} tone="inverse" />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-label-m font-semibold leading-tight">{title}</p>
+          <p
+            className="text-[10px] font-semibold uppercase tracking-[0.14em] leading-tight"
+            style={{ color: 'var(--color-brand-accent)' }}
+          >
+            Mt. Zion Staff Portal
+          </p>
+        </div>
+        <span
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-caption font-semibold"
+          style={{ backgroundColor: 'var(--color-brand-accent)', color: 'var(--color-brand-primary)' }}
+          aria-label={`Signed in as ${userName}`}
+        >
+          {getInitials(userName)}
+        </span>
+      </header>
+
+      {open &&
+        createPortal(
+          <div className="fixed inset-0 z-[1200] flex lg:hidden">
+            <div
+              className="absolute inset-0"
+              style={{ backgroundColor: 'var(--color-surface-overlay)' }}
+              onClick={() => setOpen(false)}
+              aria-hidden="true"
+            />
+            <div
+              ref={panelRef}
+              id="staff-mobile-menu"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Staff menu"
+              className="relative flex h-full max-w-[85vw] overflow-y-auto"
+              style={{ boxShadow: 'var(--shadow-modal)' }}
+            >
+              <StaffSidebar
+                role={role}
+                userName={userName}
+                onLogout={onLogout}
+                onNavigate={() => setOpen(false)}
+                className="min-h-full"
+              />
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                aria-label="Close menu"
+                className="absolute right-2 top-4 flex h-11 w-11 items-center justify-center rounded-[var(--radius-md)] transition-colors hover:bg-[var(--color-sidebar-active-bg)] cursor-pointer"
+                style={{ color: 'var(--color-sidebar-ink-muted)' }}
+              >
+                <X className="h-5 w-5" aria-hidden="true" />
+              </button>
+            </div>
+          </div>,
+          document.body,
+        )}
+    </>
   )
 }
 
@@ -297,19 +445,19 @@ export function AppShellStaff() {
 
   return (
     <div
-      className="flex min-h-screen"
+      className="flex min-h-screen flex-col lg:flex-row"
       style={{
         backgroundColor: 'var(--color-surface-canvas)',
         color: 'var(--color-ink-primary)',
       }}
     >
-      <StaffSidebar
-        role={user.role}
-        userName={user.name}
-        onLogout={() => void handleLogout()}
-      />
+      <StaffMobileNav role={user.role} userName={user.name} onLogout={() => void handleLogout()} />
 
-      <main className="flex-1 p-5 sm:p-8 overflow-x-auto">
+      <div className="hidden lg:flex">
+        <StaffSidebar role={user.role} userName={user.name} onLogout={() => void handleLogout()} />
+      </div>
+
+      <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8 overflow-x-auto">
         <Outlet />
       </main>
     </div>

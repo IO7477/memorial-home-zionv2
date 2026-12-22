@@ -322,7 +322,7 @@ export function SalesAgentDashboard() {
                   </div>
                   <Link
                     to="/staff/map"
-                    className="shrink-0 whitespace-nowrap text-label-m tabular-nums hover:underline"
+                    className="inline-flex shrink-0 items-center whitespace-nowrap text-label-m tabular-nums hover:underline pointer-coarse:min-h-11"
                     style={{ color: 'var(--color-brand-primary)' }}
                   >
                     {row.available.toLocaleString('en-PH')}

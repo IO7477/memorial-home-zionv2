@@ -296,6 +296,7 @@ export function InquiryQueuePage() {
 
       {!isError && (
         <DataTable
+            mobileTitleColumn="customerName"
           data={filteredInquiries}
           columns={columns}
           isLoading={isLoading}

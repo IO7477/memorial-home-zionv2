@@ -81,7 +81,7 @@ export function DashboardHeader({
         </p>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2.5">
+      <div className="flex w-full flex-wrap items-center gap-2.5 sm:w-auto [&>a]:flex-1 sm:[&>a]:flex-none [&>button]:flex-1 sm:[&>button]:flex-none">
         {onSearchChange && (
           <SearchField
             value={searchValue ?? ''}
@@ -89,6 +89,7 @@ export function DashboardHeader({
             onClear={() => onSearchChange('')}
             placeholder={searchPlaceholder}
             className="w-full sm:w-[240px]"
+            containerClassName="w-full sm:w-auto"
           />
         )}
 

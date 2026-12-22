@@ -62,7 +62,7 @@ export function DashboardShell({
   rail,
 }: DashboardShellProps) {
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 sm:space-y-5">
       <DashboardHeader
         greeting={greeting}
         subtitle={subtitle}
@@ -79,7 +79,7 @@ export function DashboardShell({
 
       {banner}
 
-      <section aria-label="Key figures" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <section aria-label="Key figures" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         {kpis}
       </section>
 
@@ -133,7 +133,7 @@ export function KpiStatCard({ label, value, sub, tone = 'default', icon: Icon, s
   const t = KPI_TONE[tone]
   return (
     <div
-      className="flex min-h-[112px] flex-col justify-between gap-3 rounded-[var(--radius-xl)] border p-5"
+      className="flex min-h-[104px] min-w-0 flex-col justify-between gap-2 rounded-[var(--radius-xl)] border p-3.5 sm:min-h-[112px] sm:gap-3 sm:p-5"
       style={{ ...CARD_SURFACE, borderColor: t.border }}
     >
       <div className="flex items-start justify-between gap-3">
@@ -142,7 +142,7 @@ export function KpiStatCard({ label, value, sub, tone = 'default', icon: Icon, s
         </p>
         {Icon && (
           <span
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-md)]"
+            className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-md)] sm:flex"
             style={{ backgroundColor: t.iconBg, color: t.iconFg }}
             aria-hidden="true"
           >
@@ -181,7 +181,7 @@ export function KpiStatCard({ label, value, sub, tone = 'default', icon: Icon, s
       ) : (
         <div className="space-y-1">
           <div
-            className="text-[28px] leading-8 font-medium tabular-nums"
+            className="text-[22px] leading-7 font-medium tabular-nums sm:text-[28px] sm:leading-8"
             style={{ fontFamily: 'var(--font-display)', color: 'var(--color-ink-primary)' }}
           >
             {value}
@@ -203,7 +203,7 @@ export function ViewAllLink({ to, children = 'View all' }: { to: string; childre
   return (
     <Link
       to={to}
-      className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-label-s font-semibold hover:underline"
+      className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-label-s font-semibold hover:underline pointer-coarse:min-h-11"
       style={{ color: 'var(--color-brand-primary)' }}
     >
       {children}
@@ -318,7 +318,7 @@ export function DashboardCard({
 }: DashboardCardProps) {
   return (
     <section
-      className={`flex min-w-0 flex-col gap-4 rounded-[var(--radius-xl)] border p-5 sm:p-6 ${className}`}
+      className={`flex min-w-0 flex-col gap-4 rounded-[var(--radius-xl)] border p-4 sm:p-6 ${className}`}
       style={CARD_SURFACE}
       aria-busy={state === 'loading' || undefined}
     >

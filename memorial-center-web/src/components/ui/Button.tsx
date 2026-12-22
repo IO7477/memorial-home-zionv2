@@ -25,8 +25,9 @@ const KIND_CLASSES: Record<ButtonKind, string> = {
 }
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
-  md: 'h-10 px-4 text-label-m gap-2',
-  sm: 'h-8 px-3 text-label-s gap-1.5',
+  // On touch screens both sizes grow to a 44px target; desktop sizes are unchanged.
+  md: 'h-10 px-4 text-label-m gap-2 pointer-coarse:h-11',
+  sm: 'h-8 px-3 text-label-s gap-1.5 pointer-coarse:h-11',
 }
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(

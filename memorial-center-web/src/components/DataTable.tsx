@@ -27,6 +27,12 @@ interface DataTableProps<TData extends RowData> {
   onClearFilters?: () => void
   pageSize?: number
   rowHeight?: 'compact' | 'comfortable'
+  /**
+   * Below md the table becomes a list of cards. This column is the card's title; the
+   * `actions` column goes to the card's footer; every other column is a label/value pair.
+   * Defaults to the first column.
+   */
+  mobileTitleColumn?: string
 }
 
 export function DataTable<TData extends RowData>({
@@ -43,6 +49,7 @@ export function DataTable<TData extends RowData>({
   onClearFilters,
   pageSize = 8,
   rowHeight = 'compact',
+  mobileTitleColumn,
 }: DataTableProps<TData>) {
   const [sorting, setSorting] = useState<SortingState>([])
   const [globalFilter, setGlobalFilter] = useState('')
@@ -79,11 +86,32 @@ export function DataTable<TData extends RowData>({
   const hasActiveSearchOrFilter = globalFilter.trim().length > 0 || hasExternalFilters
   const bodyRowClass = rowHeight === 'comfortable' ? 'h-[60px]' : 'h-[52px]'
 
+  const leafHeaders = table.getHeaderGroups()[0]?.headers ?? []
+  const titleColumnId = mobileTitleColumn ?? leafHeaders[0]?.column.id
+  const sortableHeaders = leafHeaders.filter((h) => !h.isPlaceholder && h.column.getCanSort())
+  const sortValue = sorting[0] ? `${sorting[0].id}:${sorting[0].desc ? 'desc' : 'asc'}` : ''
+
   function handleClearAll() {
     setGlobalFilter('')
     setPagination((prev) => ({ ...prev, pageIndex: 0 }))
     onClearFilters?.()
   }
+
+  const stateBody = isLoading ? (
+    <DataState kind="loading" rows={5} />
+  ) : pageRows.length === 0 ? (
+    data.length === 0 ? (
+      <DataState kind="empty" title={emptyMessage} description={emptyDescription} />
+    ) : (
+      <DataState
+        kind="no-results"
+        title={filteredEmptyMessage}
+        description={filteredEmptyDescription}
+        actionLabel={hasActiveSearchOrFilter ? 'Clear filters' : undefined}
+        onAction={hasActiveSearchOrFilter ? handleClearAll : undefined}
+      />
+    )
+  ) : null
 
   return (
     <div
@@ -114,10 +142,83 @@ export function DataTable<TData extends RowData>({
         />
 
         {filterSlot && <div className="flex flex-wrap items-center gap-2">{filterSlot}</div>}
+
+        {sortableHeaders.length > 0 && (
+          <label className="flex w-full items-center gap-2 text-caption md:hidden" style={{ color: 'var(--color-ink-secondary)' }}>
+            <span className="shrink-0">Sort by</span>
+            <select
+              value={sortValue}
+              onChange={(e) => {
+                const [id, dir] = e.target.value.split(':')
+                setSorting(id ? [{ id, desc: dir === 'desc' }] : [])
+              }}
+              className="h-11 min-w-0 flex-1 cursor-pointer rounded-[var(--radius-md)] border px-3 text-body-s outline-none"
+              style={{
+                backgroundColor: 'var(--color-surface-card)',
+                borderColor: 'var(--color-border-subtle)',
+                color: 'var(--color-ink-primary)',
+              }}
+            >
+              <option value="">Default order</option>
+              {sortableHeaders.map((h) => {
+                const label = typeof h.column.columnDef.header === 'string' ? h.column.columnDef.header : h.column.id
+                return [
+                  <option key={`${h.id}-asc`} value={`${h.column.id}:asc`}>
+                    {label} · ascending
+                  </option>,
+                  <option key={`${h.id}-desc`} value={`${h.column.id}:desc`}>
+                    {label} · descending
+                  </option>,
+                ]
+              })}
+            </select>
+          </label>
+        )}
       </div>
 
-      {/* Table */}
-      <div className="overflow-x-auto">
+      {/* Phone: one card per row */}
+      <div className="md:hidden">
+        {stateBody ?? (
+          <ul className="divide-y">
+            {pageRows.map((row) => {
+              const cells = row.getAllCells()
+              const titleCell = cells.find((c) => c.column.id === titleColumnId)
+              const actionsCell = cells.find((c) => c.column.id === 'actions')
+              const detailCells = cells.filter((c) => c !== titleCell && c !== actionsCell)
+              return (
+                <li key={row.id} className="space-y-2.5 px-4 py-3.5">
+                  {titleCell && (
+                    <div className="text-label-m" style={{ color: 'var(--color-ink-primary)' }}>
+                      <table.FlexRender cell={titleCell} />
+                    </div>
+                  )}
+                  <dl className="grid grid-cols-[minmax(6rem,auto)_1fr] gap-x-4 gap-y-1.5 text-body-s">
+                    {detailCells.map((cell) => {
+                      const header = cell.column.columnDef.header
+                      return [
+                        <dt key={`${cell.id}-label`} className="text-caption" style={{ color: 'var(--color-ink-secondary)' }}>
+                          {typeof header === 'string' ? header : cell.column.id}
+                        </dt>,
+                        <dd key={`${cell.id}-value`} className="min-w-0 break-words" style={{ color: 'var(--color-ink-primary)' }}>
+                          <table.FlexRender cell={cell} />
+                        </dd>,
+                      ]
+                    })}
+                  </dl>
+                  {actionsCell && (
+                    <div className="flex flex-wrap justify-end gap-2 pt-1 [&_button]:min-h-11">
+                      <table.FlexRender cell={actionsCell} />
+                    </div>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </div>
+
+      {/* Table (md and up) */}
+      <div className="hidden overflow-x-auto md:block">
         <table className="w-full border-collapse text-left">
           <thead>
             {table.getHeaderGroups().map((headerGroup) => (
@@ -144,7 +245,7 @@ export function DataTable<TData extends RowData>({
                         <button
                           type="button"
                           onClick={header.column.getToggleSortingHandler()}
-                          className="inline-flex items-center gap-1 text-overline hover:opacity-80 cursor-pointer"
+                          className="inline-flex items-center gap-1 text-overline hover:opacity-80 cursor-pointer pointer-coarse:min-h-11"
                         >
                           <table.FlexRender header={header} />
                           {sortDir === 'asc' ? (

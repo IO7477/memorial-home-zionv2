@@ -585,7 +585,7 @@ export function AdminDashboard() {
                       role="radio"
                       aria-checked={logFilter === f.id}
                       onClick={() => setLogFilter(f.id)}
-                      className="min-h-[36px] flex-1 whitespace-nowrap rounded-[calc(var(--radius-md)-2px)] px-2 text-label-s transition-colors cursor-pointer"
+                      className="min-h-[36px] pointer-coarse:min-h-11 flex-1 whitespace-nowrap rounded-[calc(var(--radius-md)-2px)] px-2 text-label-s transition-colors cursor-pointer"
                       style={
                         logFilter === f.id
                           ? { backgroundColor: 'var(--color-surface-subtle)', color: 'var(--color-brand-primary)', fontWeight: 600 }
@@ -607,7 +607,7 @@ export function AdminDashboard() {
                 <button
                   type="button"
                   onClick={() => setFullLogOpen(true)}
-                  className="inline-flex items-center gap-1 text-label-s font-semibold hover:underline cursor-pointer"
+                  className="inline-flex items-center gap-1 text-label-s font-semibold hover:underline cursor-pointer pointer-coarse:min-h-11"
                   style={{ color: 'var(--color-brand-primary)' }}
                 >
                   View full log →

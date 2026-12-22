@@ -357,6 +357,7 @@ export function LotRegistryPage() {
 
       {!isError && (
         <DataTable
+            mobileTitleColumn="code"
           data={filteredLots}
           columns={columns}
           isLoading={isLoading}

@@ -27,7 +27,7 @@ export function Tab({ active, className = '', children, ...rest }: TabProps) {
       type="button"
       role="tab"
       aria-selected={active}
-      className={`relative inline-flex h-[38px] items-center gap-2 px-1 text-label-m transition-colors cursor-pointer whitespace-nowrap ${
+      className={`relative inline-flex h-[38px] pointer-coarse:h-11 items-center gap-2 px-1 text-label-m transition-colors cursor-pointer whitespace-nowrap ${
         active
           ? 'text-[var(--color-brand-primary)]'
           : 'text-[var(--color-ink-secondary)] hover:text-[var(--color-ink-primary)]'
