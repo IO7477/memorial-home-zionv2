@@ -768,7 +768,10 @@ export function UnifiedParkMap({
       tooltipRef.current = null
       mapRef.current = null
       setMapInstance(null)
-      map.remove()
+      // React runs this component's effect cleanups in order, and this effect is first, so
+      // removing the map here would pull it out from under the later cleanups (the plot
+      // reveal resets feature-state as it cancels). Remove it once they have all run.
+      queueMicrotask(() => map.remove())
     }
   }, [])
 

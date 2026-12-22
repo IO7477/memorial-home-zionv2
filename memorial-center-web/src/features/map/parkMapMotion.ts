@@ -20,6 +20,16 @@ export interface MotionHandle {
 
 const NOOP: MotionHandle = { cancel: () => undefined }
 
+/**
+ * False once `map.remove()` has run: MapLibre then drops its style, and any feature-state,
+ * paint or camera call throws ("Cannot read properties of undefined (reading
+ * 'setFeatureState')"). Animations check this before every write, so a frame or a cleanup
+ * that lands after the map is gone does nothing instead of crashing the page.
+ */
+export function isMapAlive(map: MapLibreMap): boolean {
+  return Boolean((map as unknown as { style?: unknown }).style)
+}
+
 function shortestBearing(from: number, to: number): number {
   let d = ((to - from) % 360 + 540) % 360 - 180
   if (d === -180) d = 180
@@ -63,6 +73,7 @@ export function animateCamera(
     duration,
     ease: 'inOutCubic',
     onUpdate: () => {
+      if (!isMapAlive(map)) return
       const t = progress.t
       const zoom = start.zoom + (end.zoom - start.zoom) * t
       const k = 2 ** -zoom
@@ -106,6 +117,7 @@ export function revealFeatures(
   { duration = 320, gap = 18, from = 0 }: { duration?: number; gap?: number; from?: number } = {},
 ): MotionHandle {
   const set = (ids: number[], value: number) => {
+    if (!isMapAlive(map) || !map.getSource(source)) return
     for (const id of ids) map.setFeatureState({ source, id }, { reveal: value })
   }
   if (prefersReducedMotion() || groups.length === 0) {
@@ -154,7 +166,7 @@ export function pulseLine(map: MapLibreMap, layerId: string): MotionHandle {
     alternate: true,
     ease: 'inOutSine',
     onUpdate: () => {
-      if (!map.getLayer(layerId)) return
+      if (!isMapAlive(map) || !map.getLayer(layerId)) return
       map.setPaintProperty(layerId, 'line-opacity', value.o)
       map.setPaintProperty(layerId, 'line-width', value.w)
     },
