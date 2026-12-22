@@ -1,486 +1,339 @@
 import { useQuery } from '@tanstack/react-query'
-import {
-  ArrowRight,
-  Clock,
-  Mail,
-  MapPin,
-  Plus,
-  Users,
-} from 'lucide-react'
+import { Clock, Mail, MapPin, Plus, Target, Users } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { InquiryStatusBadge } from '../../../components/InquiryStatusBadge'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Button } from '../../../components/ui/Button'
-import { DataState } from '../../../components/ui/DataState'
+import { InquiryStatusPill, StatusPill } from '../../../components/ui/StatusPill'
 import { inquiryService } from '../../../services/inquiryService'
 import { lotService } from '../../../services/lotService'
-import { LOT_TYPES } from '../../../types/schemas'
+import type { Inquiry, LotType } from '../../../types/schemas'
 import { useAuth } from '../../auth/authContext'
 import {
-  AnimatedNumber,
-  DashboardErrorBanner,
-  DashboardHeader,
-  DashboardSkeleton,
-  DonutRing,
-  StatCard,
-} from './DashboardPrimitives'
-import {
-  formatPhpCompact,
-  formatShortDate,
-  formatTodayLabel,
-  getFirstName,
-} from './dashboardFormat'
+  ActionQueueCard,
+  ActionQueueList,
+  ActionQueueRow,
+  DashboardCard,
+  DashboardShell,
+  KpiStatCard,
+  LotCodeChip,
+  ViewAllLink,
+  type CardState,
+} from './DashboardShell'
+import { formatPhpCompact, formatShortDate, formatTodayLabel, getFirstName } from './dashboardFormat'
 
 const MONTHLY_TARGET_LOTS = 10
+const HOLD_DAYS = 7
+const EXPIRING_WINDOW_MS = 48 * 60 * 60 * 1000
+const QUEUE_ROWS = 6
+
+type Stage = 'all' | 'new' | 'holds' | 'awaiting'
+const STAGES: Stage[] = ['all', 'new', 'holds', 'awaiting']
+
+/** A 7-day hold runs from the day it was requested. */
+function holdExpiresAt(inq: Inquiry): number {
+  return new Date(inq.createdAt).getTime() + HOLD_DAYS * 24 * 60 * 60 * 1000
+}
+
+function isOpenHold(inq: Inquiry): boolean {
+  return inq.type === 'Hold Request' && (inq.status === 'Pending' || inq.status === 'Approved - Awaiting Payment')
+}
+
+function expiryLabel(expiresAt: number, now: number): string {
+  const hours = Math.round((expiresAt - now) / (60 * 60 * 1000))
+  if (hours <= 0) return 'Hold expired'
+  if (hours < 24) return `Expires in ${hours}h`
+  const days = Math.round(hours / 24)
+  return `Expires in ${days} day${days === 1 ? '' : 's'}`
+}
+
+function stageOf(inq: Inquiry): Exclude<Stage, 'all'> | null {
+  if (inq.status === 'Approved - Awaiting Payment') return 'awaiting'
+  if (inq.status !== 'Pending') return null
+  return inq.type === 'Hold Request' ? 'holds' : 'new'
+}
+
+function queryState(q: { isLoading: boolean; isError: boolean }, isEmpty = false): CardState {
+  if (q.isLoading) return 'loading'
+  if (q.isError) return 'error'
+  return isEmpty ? 'empty' : 'ready'
+}
 
 export function SalesAgentDashboard() {
   const [referenceDate] = useState(() => new Date())
+  const now = referenceDate.getTime()
   const { user } = useAuth()
+  const navigate = useNavigate()
   const [search, setSearch] = useState('')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const stageParam = searchParams.get('stage') as Stage | null
+  const stage: Stage = stageParam && STAGES.includes(stageParam) ? stageParam : 'all'
 
   const lotsQuery = useQuery({ queryKey: ['lots'], queryFn: () => lotService.getAll() })
   const inquiriesQuery = useQuery({ queryKey: ['inquiries'], queryFn: () => inquiryService.getAll() })
 
-  const isLoading = lotsQuery.isLoading || inquiriesQuery.isLoading
-  const isError = lotsQuery.isError || inquiriesQuery.isError
-
-  const stats = useMemo(() => {
-    const lots = lotsQuery.data ?? []
+  const pipeline = useMemo(() => {
     const inquiries = inquiriesQuery.data ?? []
-
-    const availableLots = lots.filter((l) => l.status === 'Available')
-    const activeLeads = inquiries.filter(
-      (i) => i.status === 'Pending' || i.status === 'Approved - Awaiting Payment',
-    )
-    const pendingInquiries = inquiries.filter((i) => i.status === 'Pending')
-    const holdsWaiting = inquiries.filter((i) => i.type === 'Hold Request' && i.status === 'Pending')
-    // The quota is monthly: count requests closed from this month's queue.
-    const now = referenceDate
-    const closedLots = inquiries.filter((i) => {
+    const active = inquiries.filter((i) => stageOf(i) !== null)
+    const pending = inquiries.filter((i) => i.status === 'Pending')
+    const expiringSoon = inquiries.filter((i) => isOpenHold(i) && holdExpiresAt(i) - now <= EXPIRING_WINDOW_MS)
+    const closedThisMonth = inquiries.filter((i) => {
       if (i.status !== 'Completed') return false
       const d = new Date(i.createdAt)
-      return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth()
+      return d.getFullYear() === referenceDate.getFullYear() && d.getMonth() === referenceDate.getMonth()
     }).length
-
-    const byType = LOT_TYPES.map((type) => {
-      const matching = availableLots.filter((l) => l.type === type)
-      const minPrice = matching.length > 0 ? Math.min(...matching.map((l) => l.price)) : 0
-      return {
-        type,
-        available: matching.length,
-        minPrice,
-      }
-    }).filter((item) => item.available > 0 || item.type === 'Lawn Lot' || item.type === 'Family Estate')
-
+    const counts = { all: active.length, new: 0, holds: 0, awaiting: 0 }
+    for (const i of active) counts[stageOf(i)!] += 1
     return {
-      availableCount: availableLots.length,
-      sectionCount: new Set(lots.map((l) => l.sectionId)).size,
-      activeLeads,
-      pendingInquiries,
-      holdsWaiting,
-      closedLots,
-      byType,
-      conversionRate:
-        inquiries.length > 0 ? Math.round((closedLots / inquiries.length) * 100) : 0,
+      active,
+      pending,
+      expiringSoon,
+      closedThisMonth,
+      counts,
+      conversionRate: inquiries.length > 0 ? Math.round((closedThisMonth / inquiries.length) * 100) : 0,
     }
-  }, [lotsQuery.data, inquiriesQuery.data, referenceDate])
+  }, [inquiriesQuery.data, now, referenceDate])
 
-  const filteredQueue = useMemo(() => {
+  const queue = useMemo(() => {
     const q = search.trim().toLowerCase()
-    const base = [...stats.activeLeads].sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-    if (!q) return base.slice(0, 5)
-    return base
-      .filter(
-        (i) =>
-          i.customerName.toLowerCase().includes(q) ||
-          i.lotCode.toLowerCase().includes(q) ||
-          i.type.toLowerCase().includes(q),
-      )
-      .slice(0, 5)
-  }, [stats.activeLeads, search])
+    return (
+      pipeline.active
+        .filter((i) => stage === 'all' || stageOf(i) === stage)
+        .filter(
+          (i) =>
+            !q ||
+            i.customerName.toLowerCase().includes(q) ||
+            i.lotCode.toLowerCase().includes(q) ||
+            i.type.toLowerCase().includes(q),
+        )
+        // Holds first, soonest expiry first; then inquiries, oldest first.
+        .sort((a, b) => {
+          const ah = isOpenHold(a) ? holdExpiresAt(a) : Infinity
+          const bh = isOpenHold(b) ? holdExpiresAt(b) : Infinity
+          return ah !== bh ? ah - bh : a.createdAt.localeCompare(b.createdAt)
+        })
+    )
+  }, [pipeline.active, stage, search])
 
-  const targetPct = Math.min(100, Math.round((stats.closedLots / MONTHLY_TARGET_LOTS) * 100))
+  const inventory = useMemo(() => {
+    const available = (lotsQuery.data ?? []).filter((l) => l.status === 'Available')
+    const types: LotType[] = ['Lawn Lot', 'Family Estate']
+    return {
+      total: available.length,
+      rows: types.map((type) => {
+        const matching = available.filter((l) => l.type === type)
+        return {
+          type,
+          available: matching.length,
+          from: matching.length > 0 ? Math.min(...matching.map((l) => l.price)) : 0,
+        }
+      }),
+    }
+  }, [lotsQuery.data])
 
-  function handleRetryAll() {
-    void lotsQuery.refetch()
-    void inquiriesQuery.refetch()
+  const quotaPct = Math.min(100, Math.round((pipeline.closedThisMonth / MONTHLY_TARGET_LOTS) * 100))
+  const inquiriesState = queryState(inquiriesQuery)
+  const kpiState = inquiriesState === 'empty' ? 'ready' : inquiriesState
+  const monthName = referenceDate.toLocaleDateString('en-PH', { month: 'long' })
+
+  function setStage(next: string) {
+    setSearchParams(
+      (prev) => {
+        const params = new URLSearchParams(prev)
+        if (next === 'all') params.delete('stage')
+        else params.set('stage', next)
+        return params
+      },
+      { replace: true },
+    )
   }
 
+  const subtitle =
+    inquiriesState === 'ready'
+      ? `${formatTodayLabel()} · ${pipeline.pending.length} waiting for a reply · ${pipeline.expiringSoon.length} hold${pipeline.expiringSoon.length === 1 ? '' : 's'} expiring within 48h`
+      : formatTodayLabel()
+
   return (
-    <div className="space-y-6">
-      <DashboardHeader
-        greeting={`Good morning, ${getFirstName(user?.name)}`}
-        subtitle={
-          stats.pendingInquiries.length === 0 && stats.holdsWaiting.length === 0
-            ? `${formatTodayLabel()} · no inquiries waiting and no holds expiring.`
-            : `${formatTodayLabel()} · ${stats.pendingInquiries.length} inquiries waiting and ${stats.holdsWaiting.length} hold requests pending.`
-        }
-        searchValue={search}
-        onSearchChange={setSearch}
-        searchPlaceholder="Search leads, inquiries, lots…"
-        showBell={false}
-        primaryAction={
-          <Link to="/staff/inquiries">
-            <Button leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}>
-              New Lead
-            </Button>
-          </Link>
-        }
-      />
-
-      {isError && (
-        <DashboardErrorBanner
-          message="Your pipeline couldn’t refresh. Please check your connection and retry."
-          onRetry={handleRetryAll}
-        />
-      )}
-
-      {isLoading ? (
-        <DashboardSkeleton />
-      ) : (
+    <DashboardShell
+      greeting={`Good morning, ${getFirstName(user?.name)}`}
+      subtitle={subtitle}
+      search={{ value: search, onChange: setSearch, placeholder: 'Search leads by name or lot…' }}
+      primaryAction={
+        <Button leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />} onClick={() => navigate('/staff/inquiries')}>
+          New Lead
+        </Button>
+      }
+      kpis={
         <>
-          <section aria-label="Sales Agent KPIs" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <StatCard
-              label="My active leads"
-              value={<AnimatedNumber value={stats.activeLeads.length} />}
-              subtext={`${stats.closedLots} closed`}
-              subtextTone="positive"
-              icon={Users}
-              sparkPoints={[1, 2, 2, 3, 2, 4, stats.activeLeads.length]}
-            />
-            <StatCard
-              label="Available lots"
-              value={<AnimatedNumber value={stats.availableCount} />}
-              subtext={`Across ${stats.sectionCount} sections`}
-              icon={MapPin}
-              sparkPoints={[90, 88, 86, 85, 84, 83, 82]}
-            />
-            <StatCard
-              label="Holds expiring soon"
-              value={<AnimatedNumber value={stats.holdsWaiting.length} />}
-              subtext={stats.holdsWaiting.length === 0 ? 'None in the next 48 hours' : 'Pending review'}
-              subtextTone={stats.holdsWaiting.length > 0 ? 'warning' : 'default'}
-              icon={Clock}
-              iconTone="warning"
-              sparkPoints={[0, 1, 0, 2, 1, stats.holdsWaiting.length, stats.holdsWaiting.length]}
-              sparkColor="var(--color-lot-reserved)"
-            />
-            <StatCard
-              label="Inquiries waiting"
-              value={<AnimatedNumber value={stats.pendingInquiries.length} />}
-              subtext={
-                stats.pendingInquiries.length === 0
-                  ? 'You’re all caught up'
-                  : 'Needs reply'
-              }
-              subtextTone={stats.pendingInquiries.length === 0 ? 'positive' : 'default'}
-              icon={Mail}
-              sparkPoints={[3, 2, 4, 2, 1, stats.pendingInquiries.length, stats.pendingInquiries.length]}
-            />
-          </section>
-
-          <div className="grid gap-5 lg:grid-cols-3">
-            {/* Pending inquiries & holds */}
-            <section
-              className="lg:col-span-2 rounded-[var(--radius-xl)] border p-6 space-y-4"
-              style={{
-                backgroundColor: 'var(--color-surface-card)',
-                borderColor: 'var(--color-border-subtle)',
-                boxShadow: 'var(--shadow-card)',
-              }}
-            >
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <h2 className="text-heading-m" style={{ color: 'var(--color-ink-primary)' }}>
-                    Pending inquiries & holds
-                  </h2>
-                  <p className="text-caption" style={{ color: 'var(--color-ink-secondary)' }}>
-                    Actionable customer queue · prioritize hold requests
-                  </p>
-                </div>
-                <Link
-                  to="/staff/inquiries"
-                  className="inline-flex items-center gap-1 text-label-s font-semibold hover:underline"
-                  style={{ color: 'var(--color-brand-primary)' }}
-                >
-                  <span>{stats.activeLeads.length > 0 ? `View all ${stats.activeLeads.length}` : 'View history'}</span>
-                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </Link>
-              </div>
-
-              {filteredQueue.length === 0 ? (
-                <DataState
-                  kind={search.trim() ? 'no-results' : 'empty'}
-                  title={search.trim() ? 'No matching inquiries' : 'No inquiries waiting'}
-                  description={
-                    search.trim()
-                      ? 'Try another customer name or lot code.'
-                      : 'New inquiries and hold requests assigned to you will appear here.'
-                  }
-                  onAction={search.trim() ? () => setSearch('') : undefined}
-                  className="py-8"
-                />
-              ) : (
-                <ul className="space-y-2.5">
-                  {filteredQueue.map((inq) => (
-                    <li
-                      key={inq.id}
-                      className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-lg)] border px-4 py-3"
-                      style={{
-                        borderColor: 'var(--color-border-subtle)',
-                        backgroundColor: 'var(--color-surface-canvas)',
-                      }}
-                    >
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-label-m font-semibold" style={{ color: 'var(--color-ink-primary)' }}>
-                          {inq.customerName}
-                        </p>
-                        <p className="truncate text-caption" style={{ color: 'var(--color-ink-secondary)' }}>
-                          {inq.type} · {formatShortDate(inq.createdAt)}
-                        </p>
-                      </div>
-
-                      <span
-                        className="rounded-[var(--radius-sm)] border px-2 py-0.5 text-mono-s font-medium"
-                        style={{
-                          backgroundColor: 'var(--color-surface-card)',
-                          borderColor: 'var(--color-border-subtle)',
-                          color: 'var(--color-ink-primary)',
-                        }}
-                      >
-                        {inq.lotCode}
-                      </span>
-
-                      <InquiryStatusBadge status={inq.status} size="sm" />
-
-                      <Link to="/staff/inquiries">
-                        <Button size="sm" kind="primary">
-                          Review
-                        </Button>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-
-            {/* Personal monthly target */}
-            <section
-              className="rounded-[var(--radius-xl)] border p-6 space-y-5"
-              style={{
-                backgroundColor: 'var(--color-surface-card)',
-                borderColor: 'var(--color-border-subtle)',
-                boxShadow: 'var(--shadow-card)',
-              }}
-            >
-              <div>
-                <h2 className="text-heading-m" style={{ color: 'var(--color-ink-primary)' }}>
-                  Personal monthly target
-                </h2>
-                <p className="text-caption" style={{ color: 'var(--color-ink-secondary)' }}>
-                  Monthly closed-lot quota
-                </p>
-              </div>
-
-              <div className="flex justify-center py-2">
-                <DonutRing
-                  size={140}
-                  strokeWidth={16}
-                  centerPrimary={`${targetPct}%`}
-                  centerSecondary={`${stats.closedLots} / ${MONTHLY_TARGET_LOTS} lots`}
-                  segments={[
-                    { label: 'Closed', value: stats.closedLots, color: 'var(--color-brand-primary)' },
-                    {
-                      label: 'Remaining',
-                      value: Math.max(0, MONTHLY_TARGET_LOTS - stats.closedLots),
-                      color: 'var(--color-surface-subtle)',
-                    },
-                  ]}
-                />
-              </div>
-
-              <div
-                className="rounded-[var(--radius-lg)] border p-4 space-y-3"
-                style={{
-                  backgroundColor: 'var(--color-surface-subtle)',
-                  borderColor: 'var(--color-border-subtle)',
-                }}
-              >
-                <div className="flex items-center justify-between text-caption">
-                  <span className="font-medium" style={{ color: 'var(--color-ink-primary)' }}>
-                    Lead conversion rate
-                  </span>
-                  <span className="font-semibold" style={{ color: 'var(--color-status-success)' }}>
-                    {stats.conversionRate}%
-                  </span>
-                </div>
-                <div className="grid grid-cols-3 gap-2 text-center">
-                  <div>
-                    <p className="text-display-s tabular-nums" style={{ color: 'var(--color-ink-primary)' }}>
-                      {stats.activeLeads.length}
-                    </p>
-                    <p className="text-caption" style={{ color: 'var(--color-ink-secondary)' }}>
-                      Active
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-display-s tabular-nums" style={{ color: 'var(--color-ink-primary)' }}>
-                      {stats.holdsWaiting.length}
-                    </p>
-                    <p className="text-caption" style={{ color: 'var(--color-ink-secondary)' }}>
-                      Holds
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-display-s tabular-nums" style={{ color: 'var(--color-ink-primary)' }}>
-                      {stats.closedLots}
-                    </p>
-                    <p className="text-caption" style={{ color: 'var(--color-ink-secondary)' }}>
-                      Closed
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </section>
-          </div>
-
-          <div className="grid gap-5 lg:grid-cols-2">
-            {/* Lead pipeline */}
-            <section
-              className="rounded-[var(--radius-xl)] border p-6 space-y-4"
-              style={{
-                backgroundColor: 'var(--color-surface-card)',
-                borderColor: 'var(--color-border-subtle)',
-                boxShadow: 'var(--shadow-card)',
-              }}
-            >
-              <div>
-                <h2 className="text-heading-m" style={{ color: 'var(--color-ink-primary)' }}>
-                  Lead pipeline
-                </h2>
-                <p className="text-caption" style={{ color: 'var(--color-ink-secondary)' }}>
-                  {stats.activeLeads.length} active requests across stages
-                </p>
-              </div>
-
-              <div className="space-y-3">
-                {[
-                  {
-                    label: 'New inquiry',
-                    count: stats.pendingInquiries.filter((i) => i.type === 'Inquiry').length,
-                    color: 'var(--color-brand-primary)',
-                  },
-                  {
-                    label: 'Pending hold request',
-                    count: stats.holdsWaiting.length,
-                    color: 'var(--color-lot-reserved)',
-                  },
-                  {
-                    label: 'Awaiting cashier payment',
-                    count: stats.activeLeads.filter((i) => i.status === 'Approved - Awaiting Payment').length,
-                    color: 'var(--color-lot-sold)',
-                  },
-                ].map((stage) => (
-                  <div key={stage.label} className="space-y-1.5">
-                    <div className="flex items-center justify-between text-body-s">
-                      <span className="font-medium" style={{ color: 'var(--color-ink-primary)' }}>
-                        {stage.label}
-                      </span>
-                      <span className="tabular-nums" style={{ color: 'var(--color-ink-secondary)' }}>
-                        {stage.count} lead{stage.count === 1 ? '' : 's'}
-                      </span>
-                    </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--color-surface-subtle)]">
-                      <div
-                        className="h-full rounded-full"
-                        style={{
-                          width: `${
-                            stats.activeLeads.length > 0
-                              ? Math.max(4, Math.round((stage.count / stats.activeLeads.length) * 100))
-                              : 0
-                          }%`,
-                          backgroundColor: stage.color,
-                        }}
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </section>
-
-            {/* Available inventory by type */}
-            <section
-              className="rounded-[var(--radius-xl)] border p-6 space-y-4"
-              style={{
-                backgroundColor: 'var(--color-surface-card)',
-                borderColor: 'var(--color-border-subtle)',
-                boxShadow: 'var(--shadow-card)',
-              }}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-heading-m" style={{ color: 'var(--color-ink-primary)' }}>
-                    Available inventory by type
-                  </h2>
-                  <p className="text-caption" style={{ color: 'var(--color-ink-secondary)' }}>
-                    {stats.availableCount.toLocaleString('en-PH')} available lots across {stats.sectionCount} sections
-                  </p>
-                </div>
-                <Link
-                  to="/staff/map"
-                  className="inline-flex items-center gap-1 text-label-s font-semibold hover:underline"
-                  style={{ color: 'var(--color-brand-primary)' }}
-                >
-                  <span>View on Map</span>
-                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </Link>
-              </div>
-
-              <div className="space-y-3">
-                {stats.byType.map((item) => {
-                  const pct =
-                    stats.availableCount > 0
-                      ? Math.round((item.available / stats.availableCount) * 100)
-                      : 0
-                  return (
-                    <div
-                      key={item.type}
-                      className="rounded-[var(--radius-md)] border p-3.5 space-y-2"
-                      style={{
-                        borderColor: 'var(--color-border-subtle)',
-                        backgroundColor: 'var(--color-surface-canvas)',
-                      }}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <div>
-                          <p className="text-label-m font-semibold" style={{ color: 'var(--color-ink-primary)' }}>
-                            {item.type}
-                          </p>
-                          <p className="text-caption" style={{ color: 'var(--color-ink-secondary)' }}>
-                            {item.minPrice > 0 ? `From ${formatPhpCompact(item.minPrice)}` : 'Ask office for pricing'}
-                          </p>
-                        </div>
-                        <span className="text-label-s font-semibold tabular-nums" style={{ color: 'var(--color-lot-available)' }}>
-                          {item.available.toLocaleString('en-PH')} available
-                        </span>
-                      </div>
-                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--color-surface-subtle)]">
-                        <div
-                          className="h-full rounded-full"
-                          style={{
-                            width: `${Math.max(pct, item.available > 0 ? 4 : 0)}%`,
-                            backgroundColor: 'var(--color-lot-available)',
-                          }}
-                        />
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-            </section>
-          </div>
+          <KpiStatCard
+            label="Active leads"
+            value={String(pipeline.counts.all)}
+            sub={`${pipeline.closedThisMonth} closed in ${monthName}`}
+            icon={Users}
+            state={kpiState}
+            onRetry={() => void inquiriesQuery.refetch()}
+          />
+          <KpiStatCard
+            label="Holds expiring soon"
+            value={String(pipeline.expiringSoon.length)}
+            sub={pipeline.expiringSoon.length > 0 ? 'Within 48 hours' : 'None in the next 48 hours'}
+            tone={pipeline.expiringSoon.length > 0 ? 'warning' : 'default'}
+            icon={Clock}
+            state={kpiState}
+            onRetry={() => void inquiriesQuery.refetch()}
+          />
+          <KpiStatCard
+            label="Inquiries waiting"
+            value={String(pipeline.pending.length)}
+            sub={pipeline.pending.length > 0 ? 'Needs reply' : 'All answered'}
+            icon={Mail}
+            state={kpiState}
+            onRetry={() => void inquiriesQuery.refetch()}
+          />
+          <KpiStatCard
+            label="Monthly quota"
+            value={`${pipeline.closedThisMonth} / ${MONTHLY_TARGET_LOTS}`}
+            sub={`${quotaPct}% of ${monthName} target`}
+            icon={Target}
+            state={kpiState}
+            onRetry={() => void inquiriesQuery.refetch()}
+          />
         </>
-      )}
-    </div>
+      }
+      main={
+        <ActionQueueCard
+          title="Your queue"
+          description="Inquiries and 7-day holds · holds expiring soonest first"
+          count={queue.length}
+          tabs={[
+            { id: 'all', label: 'All', count: pipeline.counts.all },
+            { id: 'new', label: 'New Inquiry', count: pipeline.counts.new },
+            { id: 'holds', label: 'Hold Requests', count: pipeline.counts.holds },
+            { id: 'awaiting', label: 'Awaiting Payment', count: pipeline.counts.awaiting },
+          ]}
+          activeTab={stage}
+          onTabChange={setStage}
+          viewAll={{ to: '/staff/inquiries', label: 'Open Inquiry Queue' }}
+          state={queryState(inquiriesQuery, queue.length === 0)}
+          onRetry={() => void inquiriesQuery.refetch()}
+          empty={{
+            title: search ? 'No leads match your search' : 'Nothing waiting in this stage',
+            description: search ? 'Try a customer name or lot code.' : 'New requests from the customer site show up here.',
+          }}
+          skeletonRows={5}
+        >
+          <ActionQueueList label="Your queue">
+            {queue.slice(0, QUEUE_ROWS).map((inq) => {
+              const expires = isOpenHold(inq) ? holdExpiresAt(inq) : null
+              const urgent = expires !== null && expires - now <= EXPIRING_WINDOW_MS
+              return (
+                <ActionQueueRow
+                  key={inq.id}
+                  title={inq.customerName}
+                  subtitle={`${inq.type} · ${formatShortDate(inq.createdAt)}`}
+                  meta={
+                    <>
+                      <LotCodeChip code={inq.lotCode} />
+                      <InquiryStatusPill status={inq.status} />
+                      {expires !== null && (
+                        <StatusPill tone={urgent ? 'danger' : 'neutral'} icon={Clock} size="sm">
+                          {expiryLabel(expires, now)}
+                        </StatusPill>
+                      )}
+                    </>
+                  }
+                  actions={
+                    <Button size="sm" kind="secondary" onClick={() => navigate('/staff/inquiries')}>
+                      Review
+                    </Button>
+                  }
+                />
+              )
+            })}
+            {queue.length > QUEUE_ROWS && (
+              <li className="pt-3 text-caption" style={{ color: 'var(--color-ink-secondary)' }}>
+                +{queue.length - QUEUE_ROWS} more in the Inquiry Queue
+              </li>
+            )}
+          </ActionQueueList>
+        </ActionQueueCard>
+      }
+      rail={
+        <>
+          <DashboardCard
+            title="Personal monthly target"
+            description={`${monthName} · closed requests`}
+            state={inquiriesState}
+            onRetry={() => void inquiriesQuery.refetch()}
+            skeletonRows={2}
+          >
+            <div className="space-y-3">
+              <div className="flex items-baseline justify-between gap-3">
+                <p
+                  className="text-[28px] leading-8 font-medium tabular-nums"
+                  style={{ fontFamily: 'var(--font-display)', color: 'var(--color-ink-primary)' }}
+                >
+                  {pipeline.closedThisMonth}
+                  <span className="text-body-m" style={{ color: 'var(--color-ink-secondary)' }}>
+                    {' '}/ {MONTHLY_TARGET_LOTS} lots
+                  </span>
+                </p>
+                <span className="text-label-m tabular-nums" style={{ color: 'var(--color-brand-primary)' }}>
+                  {quotaPct}%
+                </span>
+              </div>
+              <div
+                className="h-2.5 w-full overflow-hidden rounded-full bg-[var(--color-surface-subtle)]"
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={MONTHLY_TARGET_LOTS}
+                aria-valuenow={pipeline.closedThisMonth}
+                aria-label="Monthly quota"
+              >
+                <div className="h-full rounded-full" style={{ width: `${quotaPct}%`, backgroundColor: 'var(--color-brand-primary)' }} />
+              </div>
+              <p className="flex items-center justify-between text-body-s tabular-nums" style={{ color: 'var(--color-ink-secondary)' }}>
+                <span>Lead conversion rate</span>
+                <span className="text-label-m" style={{ color: 'var(--color-ink-primary)' }}>
+                  {pipeline.conversionRate}%
+                </span>
+              </p>
+            </div>
+          </DashboardCard>
+
+          <DashboardCard
+            title="Available inventory by type"
+            description={`${inventory.total.toLocaleString('en-PH')} lots available`}
+            footer={<ViewAllLink to="/staff/map">View on Map</ViewAllLink>}
+            state={queryState(lotsQuery, inventory.total === 0)}
+            onRetry={() => void lotsQuery.refetch()}
+            empty={{ title: 'No lots available right now', icon: MapPin }}
+            skeletonRows={2}
+          >
+            <ul className="divide-y" aria-label="Available inventory by type">
+              {inventory.rows.map((row) => (
+                <li key={row.type} className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
+                  <div className="min-w-0">
+                    <p className="text-label-m" style={{ color: 'var(--color-ink-primary)' }}>
+                      {row.type}
+                    </p>
+                    <p className="text-caption tabular-nums" style={{ color: 'var(--color-ink-secondary)' }}>
+                      {row.available > 0 ? `From ${formatPhpCompact(row.from)}` : 'None available'}
+                    </p>
+                  </div>
+                  <Link
+                    to="/staff/map"
+                    className="shrink-0 whitespace-nowrap text-label-m tabular-nums hover:underline"
+                    style={{ color: 'var(--color-brand-primary)' }}
+                  >
+                    {row.available.toLocaleString('en-PH')}
+                    <span className="sr-only"> {row.type} lots available</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </DashboardCard>
+        </>
+      }
+    />
   )
 }

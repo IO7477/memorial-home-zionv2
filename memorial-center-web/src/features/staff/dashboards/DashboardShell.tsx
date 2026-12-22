@@ -448,9 +448,11 @@ export interface ActionQueueRowProps {
 }
 
 export function ActionQueueRow({ title, subtitle, meta, actions }: ActionQueueRowProps) {
+  // Three fixed columns from md up — who · details · action — so the action never drops
+  // onto its own line. Below md the details move to a second row under the name.
   return (
-    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 first:pt-0 last:pb-0">
-      <div className="min-w-[11rem] flex-1">
+    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 py-3 first:pt-0 last:pb-0 md:grid-cols-[minmax(9rem,1fr)_minmax(0,auto)_auto]">
+      <div className="min-w-0">
         <p className="text-label-m break-words" style={{ color: 'var(--color-ink-primary)' }}>
           {title}
         </p>
@@ -460,9 +462,15 @@ export function ActionQueueRow({ title, subtitle, meta, actions }: ActionQueueRo
           </p>
         )}
       </div>
-      {meta && <div className="flex flex-wrap items-center gap-2 tabular-nums">{meta}</div>}
+      {meta && (
+        <div className="col-span-2 row-start-2 flex flex-wrap items-center gap-2 tabular-nums md:col-span-1 md:row-start-auto md:justify-end">
+          {meta}
+        </div>
+      )}
       {actions && (
-        <div className="ml-auto flex shrink-0 items-center gap-2 [&_button]:min-h-[44px] lg:[&_button]:min-h-0">
+        <div
+          className="col-start-2 row-start-1 flex shrink-0 items-center justify-end gap-2 md:col-start-3 [&_button]:min-h-[44px] lg:[&_button]:min-h-0"
+        >
           {actions}
         </div>
       )}
