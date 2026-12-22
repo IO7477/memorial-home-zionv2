@@ -214,7 +214,7 @@ Base path suggestion: `/api/v1`. All responses return JSON; errors return `{ "me
 | `paymentService.recordPayment(data)` | `POST /api/v1/payments` | `{ inquiryId, lotId, lotCode, amount, method, receiptNumber?, recordedBy, customerName?, purpose? }` | Created `PaymentRecord` (`201`) | `Admin`, `Manager`, `Cashier` |
 | `paymentService.getInstallmentAccounts(asOf?)` | `GET /api/v1/installment-accounts?asOf=YYYY-MM-DD` | — | `InstallmentAccount[]`, most overdue first | `Admin`, `Manager`, `Cashier` |
 
-**Transactional Rule**: `POST /api/v1/payments` MUST atomically insert the `PaymentRecord`, set `Inquiry.status = 'Completed'`, and set `Lot.status = 'Sold'`.
+**Transactional Rule**: `POST /api/v1/payments` MUST atomically insert the `PaymentRecord`, set the matching `Inquiry.status = 'Completed'` (if `inquiryId` names one), and set `Lot.status = 'Sold'` only when the lot is `Available` or `Reserved` — an installment on a `Sold` or `Occupied` lot leaves its status alone. Installment receipts use `inquiryId = 'PLAN-<lotCode>'` and a `purpose` of `Installment N` or `Installments N–M`; one receipt may cover several months.
 
 ### Service Packages (`src/services/servicePackageService.ts`)
 | Service Method | HTTP & Path | Request | Response | Auth / Roles |

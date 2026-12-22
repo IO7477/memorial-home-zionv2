@@ -40,13 +40,17 @@ function deriveInstallmentAccounts(payments: PaymentRecord[], asOf: Date): Insta
     const down = records.find((p) => p.purpose === 'Down payment')
     if (!down || records.some((p) => p.purpose === 'Full payment')) continue
     const installments = records.filter((p) => p.purpose?.startsWith('Installment'))
-    const monthly =
-      installments[0]?.amount ?? Math.round(((down.amount * 4) / INSTALLMENT_TERM_MONTHS) * 100) / 100
+    // 20% down; the other 80% is spread over the term.
+    const monthly = Math.round(((down.amount * 4) / INSTALLMENT_TERM_MONTHS) * 100) / 100
 
     const start = new Date(down.createdAt)
     let dueCount = 0
     while (dueCount < INSTALLMENT_TERM_MONTHS && addMonths(start, dueCount + 1) <= asOf) dueCount++
-    const paidCount = installments.length
+    // A receipt can cover several months (e.g. paying two overdue months at once).
+    const paidCount = Math.min(
+      INSTALLMENT_TERM_MONTHS,
+      installments.reduce((sum, p) => sum + Math.max(1, Math.round(p.amount / monthly)), 0),
+    )
     const overdueCount = Math.max(0, dueCount - paidCount)
     const firstUnpaidDue = addMonths(start, paidCount + 1)
 
@@ -96,8 +100,12 @@ export const paymentService = {
     writeStorage(STORAGE_KEYS.inquiries, nextInquiries)
 
     const lots = readStorage<Lot[]>(STORAGE_KEYS.lots)
+    // A first payment sells an available or reserved lot. Installments on a lot that is
+    // already Sold or Occupied must not change it (an occupied lot stays Occupied).
     const nextLots = lots.map((lot) =>
-      lot.id === data.lotId ? { ...lot, status: 'Sold' as const } : lot,
+      lot.id === data.lotId && (lot.status === 'Available' || lot.status === 'Reserved')
+        ? { ...lot, status: 'Sold' as const }
+        : lot,
     )
     writeStorage(STORAGE_KEYS.lots, nextLots)
 

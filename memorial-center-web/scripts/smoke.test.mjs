@@ -628,3 +628,65 @@ test('accountService scopes data to signed-in customer, computes totals dynamica
 
   await app.resetDemoData()
 })
+
+test('an installment on an occupied lot leaves it Occupied; a first payment sells a reserved lot', async () => {
+  await app.resetDemoData()
+  const lots = await app.lotService.getAll()
+  const deceased = await app.deceasedService.getAll()
+  const occupiedLot = lots.find((l) => l.id === deceased[0].lotId)
+  assert.equal(occupiedLot.status, 'Occupied')
+  await app.paymentService.recordPayment({
+    inquiryId: `PLAN-${occupiedLot.code}`,
+    lotId: occupiedLot.id,
+    lotCode: occupiedLot.code,
+    amount: 2111,
+    method: 'Cash',
+    recordedBy: 'Grace Dela Peña',
+    purpose: 'Installment 4',
+  })
+  assert.equal((await app.lotService.getAll()).find((l) => l.id === occupiedLot.id).status, 'Occupied')
+
+  const hold = (await app.inquiryService.getAll()).find((i) => i.status === 'Approved - Awaiting Payment')
+  assert.equal((await app.lotService.getAll()).find((l) => l.id === hold.lotId).status, 'Reserved')
+  await app.paymentService.recordPayment({
+    inquiryId: hold.id,
+    lotId: hold.lotId,
+    lotCode: hold.lotCode,
+    amount: 19000,
+    method: 'Cash',
+    recordedBy: 'Grace Dela Peña',
+    customerName: hold.customerName,
+    purpose: 'Down payment',
+  })
+  assert.equal((await app.lotService.getAll()).find((l) => l.id === hold.lotId).status, 'Sold')
+  assert.equal((await app.inquiryService.getAll()).find((i) => i.id === hold.id).status, 'Completed')
+})
+
+test('installment accounts report overdue plans, most overdue first', async () => {
+  await app.resetDemoData()
+  const accounts = await app.paymentService.getInstallmentAccounts(new Date())
+  const overdue = accounts.filter((a) => a.overdueCount > 0)
+  assert.ok(overdue.length > 0)
+  for (let i = 1; i < accounts.length; i++) assert.ok(accounts[i - 1].daysOverdue >= accounts[i].daysOverdue)
+  for (const a of overdue) assert.equal(a.overdueAmount, Math.round(a.overdueCount * a.monthlyAmount * 100) / 100)
+})
+
+test('paying two overdue months at once clears both', async () => {
+  await app.resetDemoData()
+  const before = await app.paymentService.getInstallmentAccounts(new Date())
+  const plan = before.find((a) => a.overdueCount === 2)
+  assert.ok(plan, 'a plan two months behind')
+  await app.paymentService.recordPayment({
+    inquiryId: `PLAN-${plan.lotCode}`,
+    lotId: plan.lotId,
+    lotCode: plan.lotCode,
+    amount: plan.overdueAmount,
+    method: 'Cash',
+    recordedBy: 'Grace Dela Peña',
+    customerName: plan.customerName,
+    purpose: `Installments ${plan.paidCount + 1}–${plan.paidCount + 2}`,
+  })
+  const after = (await app.paymentService.getInstallmentAccounts(new Date())).find((a) => a.lotId === plan.lotId)
+  assert.equal(after.overdueCount, 0)
+  assert.equal(after.paidCount, plan.paidCount + 2)
+})

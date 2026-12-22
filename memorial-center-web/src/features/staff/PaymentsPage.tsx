@@ -1,30 +1,26 @@
-import { zodResolver } from '@hookform/resolvers/zod'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { createColumnHelper } from '@tanstack/react-table'
-import { CreditCard, Download, Plus, Receipt } from 'lucide-react'
+import { CreditCard, Download, Plus } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { useForm } from 'react-hook-form'
 import { DataTable } from '../../components/DataTable'
 import type { StaffTableFeatures } from '../../components/dataTableConfig'
 import { Button } from '../../components/ui/Button'
 import { DataState } from '../../components/ui/DataState'
 import { FilterSelect } from '../../components/ui/FilterSelect'
-import { Modal } from '../../components/ui/Modal'
-import { TextField } from '../../components/ui/TextField'
 import { useToast } from '../../components/ui/toastContext'
 import { inquiryService } from '../../services/inquiryService'
 import { lotService } from '../../services/lotService'
 import { paymentService } from '../../services/paymentService'
 import {
   PAYMENT_METHODS,
-  RecordPaymentFormSchema,
   type Inquiry,
   type Lot,
   type PaymentMethod,
   type PaymentRecord,
-  type RecordPaymentFormValues,
 } from '../../types/schemas'
 import { useAuth } from '../auth/authContext'
+import { RecordPaymentDialog } from './payments/RecordPaymentDialog'
+import { nextReceiptNumber } from './payments/receipts'
 import { formatPhp } from '../map/mapConfig'
 
 const columnHelper = createColumnHelper<StaffTableFeatures, PaymentRecord>()
@@ -52,161 +48,6 @@ function exportPaymentsCsv(rows: PaymentRecord[]) {
   link.download = 'mt-zion-payments.csv'
   link.click()
   URL.revokeObjectURL(url)
-}
-
-interface RecordPaymentModalFormProps {
-  inquiry: Inquiry
-  lotPrice: number
-  defaultReceiptNumber: string
-  recordedBy: string
-  onRecorded: (payment: PaymentRecord) => void
-  onCancel: () => void
-}
-
-function RecordPaymentModalForm({
-  inquiry,
-  lotPrice,
-  defaultReceiptNumber,
-  recordedBy,
-  onRecorded,
-  onCancel,
-}: RecordPaymentModalFormProps) {
-  const queryClient = useQueryClient()
-
-  const {
-    register,
-    handleSubmit,
-    formState: { errors },
-  } = useForm<RecordPaymentFormValues>({
-    resolver: zodResolver(RecordPaymentFormSchema),
-    defaultValues: {
-      amount: lotPrice,
-      method: 'Cash',
-      receiptNumber: defaultReceiptNumber,
-    },
-  })
-
-  const recordMutation = useMutation({
-    mutationFn: (values: RecordPaymentFormValues) =>
-      paymentService.recordPayment({
-        inquiryId: inquiry.id,
-        lotId: inquiry.lotId,
-        lotCode: inquiry.lotCode,
-        amount: values.amount,
-        method: values.method,
-        receiptNumber: values.receiptNumber,
-        recordedBy,
-        customerName: inquiry.customerName,
-        purpose: values.amount >= lotPrice ? 'Full payment' : 'Down payment',
-      }),
-    onSuccess: async (created) => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['payments'] }),
-        queryClient.invalidateQueries({ queryKey: ['inquiries'] }),
-        queryClient.invalidateQueries({ queryKey: ['lots'] }),
-        queryClient.invalidateQueries({ queryKey: ['account'] }),
-      ])
-      onRecorded(created)
-    },
-  })
-
-  return (
-    <form
-      onSubmit={(e) => void handleSubmit((values) => recordMutation.mutate(values))(e)}
-      className="space-y-4"
-      noValidate
-    >
-      <div
-        className="rounded-[var(--radius-lg)] border p-3.5 text-body-s space-y-1.5"
-        style={{
-          backgroundColor: 'var(--color-surface-subtle)',
-          borderColor: 'var(--color-border-subtle)',
-        }}
-      >
-        <div className="flex items-center justify-between gap-2">
-          <span style={{ color: 'var(--color-ink-secondary)' }}>Customer</span>
-          <span className="font-semibold">{inquiry.customerName}</span>
-        </div>
-        <div className="flex items-center justify-between gap-2">
-          <span style={{ color: 'var(--color-ink-secondary)' }}>Lot Code</span>
-          <span className="text-mono-s font-semibold">{inquiry.lotCode}</span>
-        </div>
-      </div>
-
-      <TextField
-        label="Amount (PHP)"
-        type="number"
-        step={100}
-        min={1}
-        error={errors.amount?.message}
-        className="font-mono"
-        {...register('amount', { valueAsNumber: true })}
-      />
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div className="flex flex-col gap-1.5">
-          <label
-            htmlFor="pay-method"
-            className="text-label-m"
-            style={{ color: 'var(--color-ink-primary)' }}
-          >
-            Payment Method
-          </label>
-          <select
-            id="pay-method"
-            {...register('method')}
-            className="h-10 w-full rounded-[var(--radius-md)] border px-3 text-body-m outline-none cursor-pointer"
-            style={{
-              backgroundColor: 'var(--color-surface-card)',
-              borderColor: 'var(--color-border-subtle)',
-              color: 'var(--color-ink-primary)',
-            }}
-          >
-            {PAYMENT_METHODS.map((method) => (
-              <option key={method} value={method}>
-                {method}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <TextField
-          label="Receipt Number"
-          type="text"
-          error={errors.receiptNumber?.message}
-          className="font-mono"
-          {...register('receiptNumber')}
-        />
-      </div>
-
-      {recordMutation.isError && (
-        <p
-          role="alert"
-          className="rounded-[var(--radius-md)] border px-3 py-2 text-caption"
-          style={{
-            backgroundColor: 'var(--color-status-error-soft)',
-            borderColor: 'var(--color-lot-maintenance-border)',
-            color: 'var(--color-status-error)',
-          }}
-        >
-          Failed to record payment. Please try again.
-        </p>
-      )}
-
-      <div className="flex items-center justify-end gap-2 pt-2">
-        <Button kind="secondary" onClick={onCancel}>
-          Cancel
-        </Button>
-        <Button
-          type="submit"
-          loading={recordMutation.isPending}
-          leftIcon={<Receipt className="h-4 w-4" aria-hidden="true" />}
-        >
-          Confirm Payment
-        </Button>
-      </div>
-    </form>
-  )
 }
 
 export function PaymentsPage() {
@@ -262,13 +103,7 @@ export function PaymentsPage() {
       })
   }, [payments, methodFilter, periodFilter, referenceDate])
 
-  const nextReceiptNumber = useMemo(() => {
-    const highest = payments.reduce((max, p) => {
-      const n = Number(/^OR-(\d+)$/.exec(p.receiptNumber)?.[1] ?? 0)
-      return n > max ? n : max
-    }, 4828)
-    return `OR-${String(highest + 1).padStart(7, '0')}`
-  }, [payments])
+  const receiptNumber = useMemo(() => nextReceiptNumber(payments), [payments])
 
   const columns = useMemo(
     () =>
@@ -537,31 +372,23 @@ export function PaymentsPage() {
         </section>
       )}
 
-      <Modal
-        open={Boolean(selectedInquiry)}
-        title="Record Payment"
-        subtitle="Logs the Official Receipt, marks the inquiry Completed, and updates the lot to Sold."
+      <RecordPaymentDialog
+        target={
+          selectedInquiry
+            ? {
+                kind: 'hold',
+                inquiryId: selectedInquiry.id,
+                lotId: selectedInquiry.lotId,
+                lotCode: selectedInquiry.lotCode,
+                customerName: selectedInquiry.customerName,
+                lotPrice: lotsById.get(selectedInquiry.lotId)?.price ?? 95000,
+              }
+            : null
+        }
+        defaultReceiptNumber={receiptNumber}
+        recordedBy={user?.name ?? 'Cashier'}
         onClose={() => setSelectedInquiry(null)}
-      >
-        {selectedInquiry && (
-          <RecordPaymentModalForm
-            key={selectedInquiry.id}
-            inquiry={selectedInquiry}
-            lotPrice={lotsById.get(selectedInquiry.lotId)?.price ?? 95000}
-            defaultReceiptNumber={nextReceiptNumber}
-            recordedBy={user?.name ?? 'Cashier'}
-            onCancel={() => setSelectedInquiry(null)}
-            onRecorded={(payment) => {
-              setSelectedInquiry(null)
-              toast({
-                type: 'success',
-                title: 'Payment recorded',
-                description: `${formatPhp(payment.amount)} (${payment.receiptNumber}) — ${payment.lotCode} is now Sold.`,
-              })
-            }}
-          />
-        )}
-      </Modal>
+      />
     </div>
   )
 }
