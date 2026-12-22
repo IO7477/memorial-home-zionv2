@@ -188,6 +188,25 @@ export const PaymentRecordSchema = z.object({
 })
 export type PaymentRecord = z.infer<typeof PaymentRecordSchema>
 
+/**
+ * One entry in the security & admin audit log (mock of GET /audit-events).
+ * Receipts are not stored here; the dashboard merges them in from payments.
+ */
+export const AuditEventSchema = z.object({
+  id: z.string().min(1),
+  at: z.string().min(1),
+  kind: z.enum(['security', 'admin']),
+  /** e.g. "Account locked", "Staff invited". */
+  action: z.string().min(1),
+  /** Who did it, or whose account it concerns for automatic security events. */
+  actor: z.string().min(1),
+  detail: z.string(),
+  /** Email of the account the event concerns, when there is one. */
+  subject: z.string().optional(),
+})
+
+export type AuditEvent = z.infer<typeof AuditEventSchema>
+
 /** One installment plan as the cashier sees it (mock of GET /installment-accounts). */
 export const InstallmentAccountSchema = z.object({
   lotId: z.string().min(1),

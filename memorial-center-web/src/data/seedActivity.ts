@@ -14,7 +14,7 @@
  *
  * Backend note: none of this ships to production — a real API returns these records.
  */
-import type { DeceasedRecord, Inquiry, Lot, LotStatus, PaymentRecord } from '../types/schemas'
+import type { AuditEvent, DeceasedRecord, Inquiry, Lot, LotStatus, PaymentRecord } from '../types/schemas'
 
 type LotOverride = { status: LotStatus }
 
@@ -22,6 +22,7 @@ export interface SeedActivity {
   inquiries: Inquiry[]
   payments: PaymentRecord[]
   deceased: DeceasedRecord[]
+  auditEvents: AuditEvent[]
   lotOverrides: Record<string, LotOverride>
 }
 
@@ -411,5 +412,16 @@ export function buildSeedActivity(lots: Lot[], now: Date = new Date()): SeedActi
   }
   deceased.sort((a, b) => b.intermentDate.localeCompare(a.intermentDate))
 
-  return { inquiries, payments, deceased, lotOverrides }
+  // ── Security & admin audit log ──────────────────────────────────────────
+  const auditEvents: AuditEvent[] = [
+    { id: 'aud-seed-01', at: at(1, 16, 40), kind: 'admin', action: 'Staff invited', actor: 'Maria Reyes', detail: 'p.garcia@mtzion.ph as Cashier' },
+    { id: 'aud-seed-02', at: at(3, 9, 12), kind: 'security', action: 'Password reset', actor: 'Ramon Santos', detail: 'Reset by email link' },
+    { id: 'aud-seed-03', at: at(3, 8, 55), kind: 'security', action: 'Account locked', actor: 'Ramon Santos', detail: '5 wrong passwords in a row' },
+    { id: 'aud-seed-04', at: at(3, 9, 2), kind: 'admin', action: 'Account unlocked', actor: 'Maria Reyes', detail: 'Ramon Santos can sign in again' },
+    { id: 'aud-seed-05', at: at(6, 14, 20), kind: 'admin', action: 'Role changed', actor: 'Maria Reyes', detail: 'Liza Mendoza can now approve 7-day holds' },
+    { id: 'aud-seed-06', at: at(12, 10, 5), kind: 'admin', action: 'Staff account created', actor: 'Maria Reyes', detail: 'Jun Torres added as Cashier' },
+    { id: 'aud-seed-07', at: at(15, 7, 48), kind: 'security', action: 'Failed sign-ins', actor: 'Grace Dela Peña', detail: '2 wrong passwords' },
+  ].sort((a, b) => b.at.localeCompare(a.at)) as AuditEvent[]
+
+  return { inquiries, payments, deceased, auditEvents, lotOverrides }
 }

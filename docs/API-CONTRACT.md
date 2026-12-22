@@ -131,6 +131,9 @@ Source of truth: `memorial-center-web/src/types/schemas.ts`.
 ### `InstallmentAccount`
 One monthly plan as the cashier sees it: `lotId`, `lotCode`, `customerName`, `monthlyAmount`, `termMonths`, `paidCount`, `overdueCount`, `overdueAmount`, `daysOverdue`, `nextDueDate` (`YYYY-MM-DD`, first unpaid due date). The mock derives it from receipts; the backend should return it from its plan table.
 
+### `AuditEvent`
+`id`, `at` (ISO), `kind` (`'security' | 'admin'`), `action` (e.g. `"Account locked"`, `"Staff invited"`), `actor` (who did it, or whose account), `detail`, `subject?` (email the event concerns). The server writes these itself on sign-in failures, lockouts, password resets, unlocks and invites; repeat failed sign-ins for one email within 15 minutes collapse into one entry.
+
 ### `ServicePackage`
 | Field | Type | Notes |
 |---|---|---|
@@ -239,6 +242,13 @@ Base path suggestion: `/api/v1`. All responses return JSON; errors return `{ "me
   - `Sales Agent`: `l.mendoza@mtzion.ph` (Liza Mendoza), `r.santos@mtzion.ph` (Ramon Santos)
   - `Cashier`: `g.delapena@mtzion.ph` (Grace Dela Peña)
   - `Customer`: `maria.santos@gmail.com` (Maria Clara Santos)
+
+### Audit log (`src/services/auditService.ts`)
+| Frontend method | Endpoint | Payload | Response | Roles |
+|---|---|---|---|---|
+| `auditService.getRecent(limit?)` | `GET /api/v1/audit-events?limit=50` | — | `AuditEvent[]`, newest first | `Admin` |
+| `authService.unlockAccount(email, unlockedBy?)` | `POST /api/v1/staff/{email}/unlock` | — | `204` (logs an admin event) | `Admin` |
+| `authService.inviteStaff(email, role, invitedBy)` | `POST /api/v1/staff-invites` | `{ email, role }` | `201` (logs an admin event) | `Admin` |
 
 ### Customer Account (`src/services/accountService.ts`)
 | Service Method | HTTP & Path | Request | Response | Auth / Roles |

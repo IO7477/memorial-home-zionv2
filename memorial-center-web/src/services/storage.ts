@@ -1,5 +1,6 @@
 import { SEED_SECTIONS } from '../data/sections'
 import {
+  SEED_AUDIT_EVENTS,
   SEED_DECEASED,
   SEED_INQUIRIES,
   SEED_LOT_OVERRIDES,
@@ -31,6 +32,7 @@ export const STORAGE_KEYS = {
   currentUser: 'mhz_v12_current_user',
   authState: 'mhz_v12_auth_state',
   accountData: 'mhz_v12_account_data',
+  audit: 'mhz_v1_audit',
 } as const
 
 export interface StoredAccountData {
@@ -275,6 +277,8 @@ function getSeedForKey(key: StorageKey): unknown {
       return createEmptyAuthState()
     case STORAGE_KEYS.accountData:
       return createSeedAccountData()
+    case STORAGE_KEYS.audit:
+      return cloneData(SEED_AUDIT_EVENTS)
   }
 }
 
@@ -383,6 +387,7 @@ const STRING_FIELDS: Partial<Record<StorageKey, string[]>> = {
   [STORAGE_KEYS.inquiries]: ['id', 'lotId', 'lotCode', 'customerName', 'type', 'status', 'createdAt'],
   [STORAGE_KEYS.payments]: ['id', 'lotId', 'lotCode', 'receiptNumber', 'method', 'recordedBy', 'createdAt'],
   [STORAGE_KEYS.deceased]: ['id', 'fullName', 'lotId', 'lotCode', 'section', 'intermentDate'],
+  [STORAGE_KEYS.audit]: ['id', 'at', 'kind', 'action', 'actor'],
 }
 
 function isUsableRecord(key: StorageKey, item: unknown): boolean {

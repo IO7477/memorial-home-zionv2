@@ -14,6 +14,8 @@ export interface ModalProps {
   onClose: () => void
   footer?: ReactNode
   maxWidthClass?: string
+  /** 'right' opens as a full-height side drawer. */
+  placement?: 'center' | 'right'
   children: ReactNode
 }
 
@@ -34,8 +36,10 @@ export function Modal({
   onClose,
   footer,
   maxWidthClass = 'max-w-[480px]',
+  placement = 'center',
   children,
 }: ModalProps) {
+  const isDrawer = placement === 'right'
   const titleId = useId()
   const subtitleId = useId()
   const dialogRef = useRef<HTMLDivElement | null>(null)
@@ -94,23 +98,23 @@ export function Modal({
     const dialog = dialogRef.current
     if (!open || !dialog || prefersReducedMotion()) return
 
-    const anim = animate(dialog, {
-      opacity: [0, 1],
-      scale: [0.97, 1],
-      duration: 180,
-      ease: 'outQuad',
-    })
+    const anim = animate(
+      dialog,
+      isDrawer
+        ? { opacity: [0, 1], translateX: [24, 0], duration: 200, ease: 'outQuad' }
+        : { opacity: [0, 1], scale: [0.97, 1], duration: 180, ease: 'outQuad' },
+    )
 
     return () => {
       anim.revert()
     }
-  }, [open])
+  }, [open, isDrawer])
 
   if (!open || typeof document === 'undefined') return null
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[1300] flex items-center justify-center p-4 backdrop-blur-[1px]"
+      className={`fixed inset-0 z-[1300] flex backdrop-blur-[1px] ${isDrawer ? 'justify-end' : 'items-center justify-center p-4'}`}
       style={{ backgroundColor: 'var(--color-surface-overlay)' }}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) {
@@ -125,7 +129,9 @@ export function Modal({
         aria-labelledby={titleId}
         aria-describedby={subtitle ? subtitleId : undefined}
         tabIndex={-1}
-        className={`w-full ${maxWidthClass} rounded-[var(--radius-xl)] overflow-hidden outline-none flex flex-col gap-4 p-6`}
+        className={`w-full ${maxWidthClass} outline-none flex flex-col gap-4 p-6 ${
+          isDrawer ? 'h-full overflow-y-auto rounded-l-[var(--radius-xl)]' : 'overflow-hidden rounded-[var(--radius-xl)]'
+        }`}
         style={{
           backgroundColor: 'var(--color-surface-card)',
           color: 'var(--color-ink-primary)',

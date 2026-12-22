@@ -6,8 +6,7 @@ import type {
   LotBlock,
   PaymentRecord,
   ServicePackage,
-  User,
-} from '../types/schemas'
+  User, AuditEvent } from '../types/schemas'
 import { buildSeedActivity } from './seedActivity'
 import { SEED_SECTIONS } from './sections'
 import { EMERALD_LAWNS_1_BLOCKS } from './sections/emeraldLawns1'
@@ -115,6 +114,8 @@ export const SEED_INQUIRIES: Inquiry[] = SEED_ACTIVITY.inquiries
 export const SEED_PAYMENTS: PaymentRecord[] = SEED_ACTIVITY.payments
 
 export const SEED_LOT_OVERRIDES = SEED_ACTIVITY.lotOverrides
+
+export const SEED_AUDIT_EVENTS: AuditEvent[] = SEED_ACTIVITY.auditEvents
 
 export const SEED_SERVICE_PACKAGES: ServicePackage[] = [
   {

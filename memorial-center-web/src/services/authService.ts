@@ -1,5 +1,6 @@
 import { MOCK_DEFAULT_PASSWORD, SEED_USERS } from '../data/seed'
 import type { User } from '../types/schemas'
+import { isRecentFailedSignIn, recordAuditEvent } from './auditService'
 import {
   generateId,
   readStorage,
@@ -120,6 +121,16 @@ export const authService = {
         const lockedUntil = now + LOCKOUT_DURATION_MS
         state.lockedUntilByEmail[normalized] = lockedUntil
         writeStorage(STORAGE_KEYS.authState, state)
+        recordAuditEvent(
+          {
+            kind: 'security',
+            action: 'Account locked',
+            actor: user?.name ?? normalized,
+            detail: `${MAX_LOGIN_ATTEMPTS} wrong passwords in a row`,
+            subject: normalized,
+          },
+          (latest) => isRecentFailedSignIn(latest, normalized),
+        )
         throw new AuthServiceError(
           'ACCOUNT_LOCKED',
           'Too many wrong passwords. Sign-in is paused for this account.',
@@ -128,6 +139,16 @@ export const authService = {
       }
 
       writeStorage(STORAGE_KEYS.authState, state)
+      recordAuditEvent(
+        {
+          kind: 'security',
+          action: 'Failed sign-in',
+          actor: user?.name ?? normalized,
+          detail: `${nextAttempts} wrong password${nextAttempts === 1 ? '' : 's'}`,
+          subject: normalized,
+        },
+        (latest) => isRecentFailedSignIn(latest, normalized),
+      )
       const remaining = MAX_LOGIN_ATTEMPTS - nextAttempts
       throw new AuthServiceError(
         'INVALID_CREDENTIALS',
@@ -197,15 +218,41 @@ export const authService = {
     delete state.lockedUntilByEmail[email]
     delete state.resetTokens[trimmedToken]
     writeStorage(STORAGE_KEYS.authState, state)
+    recordAuditEvent({
+      kind: 'security',
+      action: 'Password reset',
+      actor: findUserByEmail(email)?.name ?? email,
+      detail: 'Reset by email link',
+      subject: email,
+    })
   },
 
-  async unlockAccount(email: string): Promise<void> {
+  async unlockAccount(email: string, unlockedBy?: string): Promise<void> {
     await simulateLatency()
     const normalized = normalizeEmail(email)
     const state = getAuthState()
     delete state.failedAttemptsByEmail[normalized]
     delete state.lockedUntilByEmail[normalized]
     writeStorage(STORAGE_KEYS.authState, state)
+    recordAuditEvent({
+      kind: 'admin',
+      action: 'Account unlocked',
+      actor: unlockedBy ?? 'Administrator',
+      detail: `${findUserByEmail(normalized)?.name ?? normalized} can sign in again`,
+      subject: normalized,
+    })
+  },
+
+  /** Mock of POST /staff-invites: the backend emails a sign-in link. */
+  async inviteStaff(email: string, role: Exclude<User['role'], 'Customer' | 'Admin'>, invitedBy: string): Promise<void> {
+    await simulateLatency()
+    recordAuditEvent({
+      kind: 'admin',
+      action: 'Staff invited',
+      actor: invitedBy,
+      detail: `${normalizeEmail(email)} as ${role}`,
+      subject: normalizeEmail(email),
+    })
   },
 
   async getAuthOverview(): Promise<AuthAccountOverview[]> {
