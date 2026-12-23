@@ -580,6 +580,66 @@ test('authService supports signIn, 5-attempt lockout countdown, unlock, resetPas
   await app.resetDemoData()
 })
 
+const parkToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(new Date())
+
+test('customer and staff see the same hold: price, down payment and section come from the lot', async () => {
+  await app.resetDemoData()
+  await app.authService.signIn('maria.santos@gmail.com', app.MOCK_DEFAULT_PASSWORD)
+  const lots = await app.lotService.getAll()
+  const lot = lots.find((l) => l.code === 'L0015-B')
+  const hold = (await app.accountService.getHoldsAndInquiries()).find((h) => h.id === 'HR-2026-00418')
+
+  // Staff see the lot's price (₱95,000); the customer is asked for 20% of it.
+  assert.equal(hold.price, lot.price)
+  assert.equal(hold.price, 95000)
+  assert.equal(hold.downPayment, 19000)
+  assert.equal(hold.sectionName, lot.section)
+  assert.equal(hold.sectionName, 'Memory Lawn 1')
+
+  // Her own lots carry the section's name too, so My lots and the park map agree.
+  for (const owned of (await app.accountService.getOverview()).ownedLots) {
+    assert.equal(owned.sectionName, lots.find((l) => l.id === owned.lotId).section)
+  }
+  await app.resetDemoData()
+})
+
+test('cancelling a hold releases it for staff and the park map, dated the day it was cancelled', async () => {
+  await app.resetDemoData()
+  await app.authService.signIn('maria.santos@gmail.com', app.MOCK_DEFAULT_PASSWORD)
+
+  const cancelled = await app.accountService.cancelHold('HR-2026-00418')
+  assert.equal(cancelled.status, 'Released')
+  assert.equal(cancelled.releasedAt, parkToday())
+
+  assert.equal((await app.inquiryService.getAll()).find((i) => i.id === 'HR-2026-00418').status, 'Released')
+  assert.equal((await app.lotService.getAll()).find((l) => l.code === 'L0015-B').status, 'Available')
+
+  const listed = (await app.accountService.getHoldsAndInquiries()).find((h) => h.id === 'HR-2026-00418')
+  assert.equal(listed.status, 'Released')
+  assert.equal(listed.releasedAt, parkToday())
+  assert.equal(listed.releaseReason, 'Cancelled by customer')
+  await app.resetDemoData()
+})
+
+test('a hold released by staff shows in the customer’s history, dated the day it was released', async () => {
+  await app.resetDemoData()
+  await app.authService.signIn('maria.santos@gmail.com', app.MOCK_DEFAULT_PASSWORD)
+
+  await app.inquiryService.updateStatus('HR-2026-00418', 'Released')
+  const listed = (await app.accountService.getHoldsAndInquiries()).find((h) => h.id === 'HR-2026-00418')
+  assert.equal(listed.status, 'Released')
+  assert.equal(listed.releasedAt, parkToday())
+  await app.resetDemoData()
+})
+
+test('history rows date a released hold by the day it was released, else by the day it ran out', () => {
+  const hold = { submittedAt: '2026-12-20', expiresAt: '2026-12-27' }
+  assert.equal(app.insights.historyDate({ ...hold, status: 'Released', releasedAt: '2026-12-23' }), '2026-12-23')
+  assert.equal(app.insights.historyDate({ ...hold, status: 'Released' }), '2026-12-27')
+  assert.equal(app.insights.historyDate({ ...hold, status: 'Completed' }), '2026-12-20')
+  assert.equal(app.insights.historyDate({ submittedAt: '2026-12-18', status: 'Completed' }), '2026-12-18')
+})
+
 test('accountService scopes data to signed-in customer, computes totals dynamically, and updates holds/profile/password', async () => {
   await app.resetDemoData()
 

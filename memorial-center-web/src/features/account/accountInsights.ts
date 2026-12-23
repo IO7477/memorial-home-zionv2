@@ -16,6 +16,7 @@ import type {
   Lot,
   ParkSection,
 } from '../../types/schemas'
+import { PARK_TIME_ZONE } from '../../utils/parkClock'
 import { MAPZION_SECTION_POLYGONS } from '../map/mapzionGeometry'
 import { MAPZION_SECTION_FITS } from '../map/mapzionSectionFits'
 import { projectSectionLotsToOverview } from '../map/overviewProjection'
@@ -23,8 +24,7 @@ import { formatPhp } from './accountFormat'
 
 /* ---------- The park clock ---------- */
 
-/** The park's clock. Manila keeps UTC+8 all year. */
-export const PARK_TIME_ZONE = 'Asia/Manila'
+export { PARK_TIME_ZONE } from '../../utils/parkClock'
 
 interface ParkClock {
   /** 0 = Sunday … 6 = Saturday */
@@ -172,6 +172,17 @@ export const HOLD_PROGRESS: Record<InquiryStatus, { step: number; isOpen: boolea
   'Approved - Awaiting Payment': { step: 2, isOpen: true },
   Completed: { step: 4, isOpen: false },
   Released: { step: -1, isOpen: false },
+}
+
+/**
+ * The date a history row shows: for a released hold, the day it was released (cancelled by the
+ * customer or released by staff), or else the day it ran out; otherwise the day it was sent.
+ */
+export function historyDate(
+  item: Pick<CustomerHoldItem, 'status' | 'submittedAt' | 'expiresAt' | 'releasedAt'>,
+): string {
+  if (item.status === 'Released') return item.releasedAt ?? item.expiresAt ?? item.submittedAt
+  return item.submittedAt
 }
 
 /* ---------- Dates to remember ---------- */

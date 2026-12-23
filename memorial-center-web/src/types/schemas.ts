@@ -163,6 +163,8 @@ export const InquirySchema = z.object({
   status: InquiryStatusSchema,
   notes: z.string(),
   createdAt: z.string().min(1),
+  /** When it was released (by staff, or by the customer cancelling), ISO timestamp. */
+  releasedAt: z.string().optional(),
 })
 export type Inquiry = z.infer<typeof InquirySchema>
 
@@ -381,6 +383,8 @@ export const CustomerHoldItemSchema = z.object({
   handledBy: z.string().optional(),
   replyNote: z.string().optional(),
   releaseReason: z.string().optional(),
+  /** The day it was released at the park, YYYY-MM-DD. */
+  releasedAt: z.string().optional(),
 })
 export type CustomerHoldItem = z.infer<typeof CustomerHoldItemSchema>
 

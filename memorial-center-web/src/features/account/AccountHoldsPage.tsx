@@ -11,7 +11,7 @@ import { accountService } from '../../services/accountService'
 import type { CustomerHoldItem } from '../../types/schemas'
 import { useAuth } from '../auth/authContext'
 import { firstNameOf, formatDateLong } from './accountFormat'
-import { buildLotCloseup, HOLD_PROGRESS } from './accountInsights'
+import { buildLotCloseup, HOLD_PROGRESS, historyDate } from './accountInsights'
 import { lotMapHref } from './accountNavItems'
 import { useSitePlanData, type SitePlanData } from './accountQueries'
 import { AccountCard, BringToOfficeCard, HoldTrackerCard, HowHoldsWorkCard, IconBadge } from './AccountVisuals'
@@ -34,7 +34,7 @@ function historyIcon(item: CustomerHoldItem): { icon: LucideIcon; tone: 'brand' 
 
 /** One line per past hold or inquiry (wraps on phones). */
 function HistoryRow({ item }: { item: CustomerHoldItem }) {
-  const date = item.status === 'Released' && item.expiresAt ? item.expiresAt : item.submittedAt
+  const date = historyDate(item)
   const { icon, tone } = historyIcon(item)
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-5 py-3">

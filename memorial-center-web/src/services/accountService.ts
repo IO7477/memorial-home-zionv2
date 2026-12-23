@@ -11,6 +11,8 @@ import type {
   Lot,
   User,
 } from '../types/schemas'
+import { parkDateOf } from '../utils/parkClock'
+import { releaseInquiry } from './inquiryService'
 import {
   readStorage,
   simulateLatency,
@@ -89,42 +91,56 @@ function getAccountData(): StoredAccountData {
   }
 }
 
-function mergeLiveInquiries(
-  user: User,
-  seededHolds: CustomerHoldItem[],
-): CustomerHoldItem[] {
-  const inquiries = readStorage<Inquiry[]>(STORAGE_KEYS.inquiries)
-  const lots = readStorage<Lot[]>(STORAGE_KEYS.lots)
-  const lotById = new Map(lots.map((l) => [l.id, l]))
-  const existingIds = new Set(seededHolds.map((h) => h.id))
+/** A hold is 20% of the lot price down; the rest goes on the installment plan. */
+const HOLD_DOWN_PAYMENT_SHARE = 0.2
 
-  const liveMatches: CustomerHoldItem[] = inquiries
-    .filter(
-      (inq) =>
-        !existingIds.has(inq.id) &&
-        inq.customerEmail.trim().toLowerCase() === user.email.trim().toLowerCase(),
-    )
-    .map((inq) => {
+const sameEmail = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
+
+/**
+ * The customer's holds and inquiries. Each one is the inquiry staff work on: its status, dates,
+ * lot, price and section come from the inquiry and the lot, exactly as staff see them. The
+ * account adds only what staff records don't keep (expiry, who answered, the reply, why it
+ * ended), so the two sides can't drift apart.
+ */
+function customerHoldsFor(user: User, accountNotes: CustomerHoldItem[]): CustomerHoldItem[] {
+  const lotById = new Map(readStorage<Lot[]>(STORAGE_KEYS.lots).map((l) => [l.id, l]))
+  const notesById = new Map(accountNotes.map((h) => [h.id, h]))
+
+  const fromInquiries = readStorage<Inquiry[]>(STORAGE_KEYS.inquiries)
+    .filter((inq) => sameEmail(inq.customerEmail, user.email))
+    .map((inq): CustomerHoldItem => {
       const lot = lotById.get(inq.lotId)
-      const price = lot?.price ?? 85000
+      const notes = notesById.get(inq.id)
+      const price = lot?.price ?? notes?.price ?? 0
       return {
         id: inq.id,
         lotId: inq.lotId,
         lotCode: inq.lotCode,
-        sectionId: lot?.sectionId ?? 'memory-lawns-1',
-        sectionName: lot?.section ?? 'Memorial Park',
+        sectionId: lot?.sectionId ?? notes?.sectionId ?? 'memory-lawns-1',
+        sectionName: lot?.section ?? notes?.sectionName ?? 'Memorial Park',
         type: inq.type,
         status: inq.status,
         price,
-        downPayment: Math.round(price * 0.2),
-        submittedAt: inq.createdAt.slice(0, 10),
-        replyNote: inq.notes || undefined,
+        downPayment: Math.round(price * HOLD_DOWN_PAYMENT_SHARE),
+        submittedAt: parkDateOf(inq.createdAt),
+        releasedAt: inq.releasedAt ? parkDateOf(inq.releasedAt) : undefined,
+        expiresAt: notes?.expiresAt,
+        handledBy: notes?.handledBy,
+        replyNote: notes ? notes.replyNote : inq.notes || undefined,
+        releaseReason: notes?.releaseReason,
       }
     })
 
-  return [...liveMatches, ...seededHolds].sort((a, b) =>
-    b.submittedAt.localeCompare(a.submittedAt),
-  )
+  // Account records with no inquiry behind them (none in the demo data) are shown as stored.
+  const inquiryIds = new Set(fromInquiries.map((h) => h.id))
+  const accountOnly = accountNotes.filter((h) => !inquiryIds.has(h.id))
+  return [...fromInquiries, ...accountOnly].sort((a, b) => b.submittedAt.localeCompare(a.submittedAt))
+}
+
+/** The customer's lots, named by their lot's current section (the name the park map uses). */
+function ownedLotsWithSectionNames(owned: CustomerOwnedLot[]): CustomerOwnedLot[] {
+  const lotById = new Map(readStorage<Lot[]>(STORAGE_KEYS.lots).map((l) => [l.id, l]))
+  return owned.map((item) => ({ ...item, sectionName: lotById.get(item.lotId)?.section ?? item.sectionName }))
 }
 
 function getOrCreateProfile(data: StoredAccountData, user: User): CustomerProfile {
@@ -162,9 +178,9 @@ export const accountService = {
     const user = requireSignedInCustomer()
     const data = getAccountData()
     const profile = getOrCreateProfile(data, user)
-    const ownedLots = data.ownedLotsByUserId[user.id] ?? []
+    const ownedLots = ownedLotsWithSectionNames(data.ownedLotsByUserId[user.id] ?? [])
     const plans = data.plansByUserId[user.id] ?? []
-    const holds = mergeLiveInquiries(user, data.holdsByUserId[user.id] ?? [])
+    const holds = customerHoldsFor(user, data.holdsByUserId[user.id] ?? [])
     const primaryPlan = plans[0] ?? null
     const activeHold =
       holds.find(
@@ -185,7 +201,7 @@ export const accountService = {
     await simulateLatency()
     const user = requireSignedInCustomer()
     const data = getAccountData()
-    return data.ownedLotsByUserId[user.id] ?? []
+    return ownedLotsWithSectionNames(data.ownedLotsByUserId[user.id] ?? [])
   },
 
   async getOwnedLotById(lotId: string): Promise<{
@@ -196,7 +212,7 @@ export const accountService = {
     await simulateLatency()
     const user = requireSignedInCustomer()
     const data = getAccountData()
-    const ownedLots = data.ownedLotsByUserId[user.id] ?? []
+    const ownedLots = ownedLotsWithSectionNames(data.ownedLotsByUserId[user.id] ?? [])
     const lot = ownedLots.find((item) => item.lotId === lotId) ?? null
     if (!lot) return { lot: null, plan: null, totals: null }
     const plans = data.plansByUserId[user.id] ?? []
@@ -219,70 +235,38 @@ export const accountService = {
     await simulateLatency()
     const user = requireSignedInCustomer()
     const data = getAccountData()
-    return mergeLiveInquiries(user, data.holdsByUserId[user.id] ?? [])
+    return customerHoldsFor(user, data.holdsByUserId[user.id] ?? [])
   },
 
   async cancelHold(holdId: string): Promise<CustomerHoldItem> {
     await simulateLatency()
     const user = requireSignedInCustomer()
     const data = getAccountData()
-    const userHolds = [...(data.holdsByUserId[user.id] ?? [])]
-    const seededIndex = userHolds.findIndex((h) => h.id === holdId)
-
-    if (seededIndex !== -1) {
-      const updated: CustomerHoldItem = {
-        ...userHolds[seededIndex],
-        status: 'Released',
-        releaseReason: 'Cancelled by customer',
-      }
-      userHolds[seededIndex] = updated
-      data.holdsByUserId[user.id] = userHolds
-      writeStorage(STORAGE_KEYS.accountData, data)
-      return updated
-    }
-
-    // Check live inquiries submitted via the map
-    const inquiries = readStorage<Inquiry[]>(STORAGE_KEYS.inquiries)
-    const inqIndex = inquiries.findIndex(
-      (i) =>
-        i.id === holdId &&
-        i.customerEmail.trim().toLowerCase() === user.email.trim().toLowerCase(),
+    const notes = data.holdsByUserId[user.id] ?? []
+    const inquiry = readStorage<Inquiry[]>(STORAGE_KEYS.inquiries).find(
+      (inq) => inq.id === holdId && sameEmail(inq.customerEmail, user.email),
     )
-    if (inqIndex === -1) {
+    const note = notes.find((h) => h.id === holdId)
+    if (!inquiry && !note) {
       throw new Error(`Hold or inquiry "${holdId}" not found.`)
     }
 
-    const updatedInq: Inquiry = {
-      ...inquiries[inqIndex],
-      status: 'Released',
-    }
-    const nextInquiries = [...inquiries]
-    nextInquiries[inqIndex] = updatedInq
-    writeStorage(STORAGE_KEYS.inquiries, nextInquiries)
+    // The hold itself: released for staff, dated today, and the lot is back on the park map.
+    const released = inquiry ? releaseInquiry(inquiry.id) : null
+    const releasedAt = parkDateOf(released?.releasedAt ?? new Date())
 
-    const lots = readStorage<Lot[]>(STORAGE_KEYS.lots)
-    const targetLot = lots.find((l) => l.id === updatedInq.lotId)
-    if (targetLot && targetLot.status === 'Reserved') {
-      writeStorage(
-        STORAGE_KEYS.lots,
-        lots.map((l) => (l.id === targetLot.id ? { ...l, status: 'Available' as const } : l)),
-      )
-    }
-
-    const price = targetLot?.price ?? 85000
-    return {
-      id: updatedInq.id,
-      lotId: updatedInq.lotId,
-      lotCode: updatedInq.lotCode,
-      sectionId: targetLot?.sectionId ?? 'memory-lawns-1',
-      sectionName: targetLot?.section ?? 'Memorial Park',
-      type: updatedInq.type,
+    // The account's own note of why it ended.
+    const cancelled: Partial<CustomerHoldItem> = {
       status: 'Released',
-      price,
-      downPayment: Math.round(price * 0.2),
-      submittedAt: updatedInq.createdAt.slice(0, 10),
       releaseReason: 'Cancelled by customer',
+      releasedAt,
     }
+    data.holdsByUserId[user.id] = note
+      ? notes.map((h) => (h.id === holdId ? { ...h, ...cancelled } : h))
+      : [...notes, { ...customerHoldsFor(user, []).find((h) => h.id === holdId)!, ...cancelled }]
+    writeStorage(STORAGE_KEYS.accountData, data)
+
+    return customerHoldsFor(user, data.holdsByUserId[user.id]).find((h) => h.id === holdId)!
   },
 
   async getProfile(): Promise<CustomerProfile> {
