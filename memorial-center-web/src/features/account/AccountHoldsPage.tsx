@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { MapPin } from 'lucide-react'
-import { useState } from 'react'
+import { BadgeCheck, MapPin, MessageSquare, TimerOff, type LucideIcon } from 'lucide-react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button } from '../../components/ui/Button'
 import { DataState } from '../../components/ui/DataState'
@@ -11,9 +11,11 @@ import { accountService } from '../../services/accountService'
 import type { CustomerHoldItem } from '../../types/schemas'
 import { useAuth } from '../auth/authContext'
 import { firstNameOf, formatDateLong } from './accountFormat'
-import { HOLD_PROGRESS } from './accountInsights'
+import { buildLotCloseup, HOLD_PROGRESS } from './accountInsights'
 import { lotMapHref } from './accountNavItems'
-import { AccountCard, HoldTrackerCard } from './AccountVisuals'
+import { useSitePlanData, type SitePlanData } from './accountQueries'
+import { AccountCard, BringToOfficeCard, HoldTrackerCard, HowHoldsWorkCard, IconBadge } from './AccountVisuals'
+import { LotCloseupMap, ParkLocatorMap } from './SitePlanMaps'
 import { useNow } from './useNow'
 
 /** What happened, in a few words, for the history row. */
@@ -24,12 +26,20 @@ function historyDetail(item: CustomerHoldItem): string {
   return item.status
 }
 
+function historyIcon(item: CustomerHoldItem): { icon: LucideIcon; tone: 'brand' | 'neutral' | 'success' } {
+  if (item.type !== 'Hold Request') return { icon: MessageSquare, tone: 'brand' }
+  if (item.status === 'Completed') return { icon: BadgeCheck, tone: 'success' }
+  return { icon: TimerOff, tone: 'neutral' }
+}
+
 /** One line per past hold or inquiry (wraps on phones). */
 function HistoryRow({ item }: { item: CustomerHoldItem }) {
   const date = item.status === 'Released' && item.expiresAt ? item.expiresAt : item.submittedAt
+  const { icon, tone } = historyIcon(item)
   return (
-    <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 px-5 py-3">
-      <p className="min-w-0 text-body-s" style={{ color: 'var(--color-ink-secondary)' }}>
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-5 py-3">
+      <IconBadge icon={icon} tone={tone} size="sm" />
+      <p className="min-w-0 flex-1 text-body-s" style={{ color: 'var(--color-ink-secondary)' }}>
         <span className="font-medium" style={{ color: 'var(--color-ink-primary)' }}>
           {item.type === 'Hold Request' ? '7-day hold' : 'Inquiry'} ·{' '}
           <span className="text-mono-s font-semibold">{item.lotCode}</span>
@@ -41,11 +51,66 @@ function HistoryRow({ item }: { item: CustomerHoldItem }) {
   )
 }
 
+/** Where the held lot is: its plot among the plots around it. */
+function HoldLocationCard({ hold, sitePlan }: { hold: CustomerHoldItem; sitePlan: SitePlanData | undefined }) {
+  const lot = sitePlan?.lotsById.get(hold.lotId)
+  const closeup = useMemo(
+    () => (sitePlan ? buildLotCloseup(sitePlan.sections, sitePlan.lots, { hold: [hold.lotId] }) : null),
+    [sitePlan, hold.lotId],
+  )
+  return (
+    <AccountCard padded={false}>
+      <div className="flex items-center justify-between gap-2 px-5 pb-3 pt-4">
+        <h2 className="text-heading-m" style={{ color: 'var(--color-ink-primary)' }}>
+          Where it is
+        </h2>
+        <span className="flex items-center gap-1.5 text-caption" style={{ color: 'var(--color-ink-secondary)' }}>
+          <span
+            className="h-3 w-2.5 rounded-[2px] border-[1.5px] border-dashed"
+            style={{ borderColor: 'var(--color-brand-accent)', backgroundColor: 'var(--color-brand-accent-soft)' }}
+            aria-hidden="true"
+          />
+          On hold
+        </span>
+      </div>
+      <div className="border-y" style={{ backgroundColor: 'var(--color-surface-canvas)', borderColor: 'var(--color-border-subtle)' }}>
+        {closeup ? (
+          <LotCloseupMap
+            view={closeup}
+            labels={{}}
+            activeLotId={hold.lotId}
+            label={`Close-up of ${hold.sectionName}: ${hold.lotCode}, on hold, among the lots around it`}
+            className="h-[220px] w-full"
+          />
+        ) : (
+          <ParkLocatorMap
+            sitePlan={sitePlan && lot ? sitePlan : undefined}
+            marks={lot ? [{ lot, kind: 'hold' }] : []}
+            focus="section"
+            label={`Map of ${hold.sectionName} with ${hold.lotCode} on hold`}
+            className="h-[220px] w-full"
+          />
+        )}
+      </div>
+      <p className="flex items-center gap-2 px-5 py-3 text-body-s" style={{ color: 'var(--color-ink-secondary)' }}>
+        <MapPin className="h-4 w-4 shrink-0" style={{ color: 'var(--color-brand-primary)' }} aria-hidden="true" />
+        <span>
+          <span className="text-mono-s font-semibold" style={{ color: 'var(--color-ink-primary)' }}>
+            {hold.lotCode}
+          </span>{' '}
+          · {hold.sectionName}
+        </span>
+      </p>
+    </AccountCard>
+  )
+}
+
 export function AccountHoldsPage() {
   const { user } = useAuth()
   const queryClient = useQueryClient()
   const { toast } = useToast()
   const now = useNow()
+  const sitePlan = useSitePlanData()
   const [cancelTarget, setCancelTarget] = useState<CustomerHoldItem | null>(null)
 
   const holdsQuery = useQuery({
@@ -80,6 +145,7 @@ export function AccountHoldsPage() {
   // Open holds get the tracker; everything else (inquiries, finished holds) is history.
   const activeHolds = items.filter((h) => h.type === 'Hold Request' && HOLD_PROGRESS[h.status].isOpen)
   const history = items.filter((h) => !activeHolds.includes(h))
+  const featuredHold = activeHolds[0]
 
   return (
     <div className="space-y-5">
@@ -124,46 +190,59 @@ export function AccountHoldsPage() {
           />
         </AccountCard>
       ) : (
-        <>
-          {activeHolds.map((hold) => (
-            <HoldTrackerCard
-              key={hold.id}
-              hold={hold}
-              now={now}
-              showPrice
-              actions={
-                <>
-                  <Link to={lotMapHref(hold)}>
-                    <Button kind="secondary" size="sm" leftIcon={<MapPin className="h-3.5 w-3.5" aria-hidden="true" />}>
-                      Show on map
+        <div className="grid gap-5 xl:grid-cols-12">
+          <div className="space-y-5 xl:col-span-8">
+            {activeHolds.map((hold) => (
+              <HoldTrackerCard
+                key={hold.id}
+                hold={hold}
+                now={now}
+                showPrice
+                actions={
+                  <>
+                    <Link to={lotMapHref(hold)}>
+                      <Button kind="secondary" size="sm" leftIcon={<MapPin className="h-3.5 w-3.5" aria-hidden="true" />}>
+                        Show on map
+                      </Button>
+                    </Link>
+                    <Button
+                      kind="ghost"
+                      size="sm"
+                      onClick={() => setCancelTarget(hold)}
+                      style={{ color: 'var(--color-status-error)' }}
+                    >
+                      Cancel hold
                     </Button>
-                  </Link>
-                  <Button
-                    kind="ghost"
-                    size="sm"
-                    onClick={() => setCancelTarget(hold)}
-                    style={{ color: 'var(--color-status-error)' }}
-                  >
-                    Cancel hold
-                  </Button>
-                </>
-              }
-            />
-          ))}
+                  </>
+                }
+              />
+            ))}
 
-          {history.length > 0 && (
-            <AccountCard padded={false} label="History">
-              <h2 className="px-5 pb-1 pt-4 text-heading-s" style={{ color: 'var(--color-ink-primary)' }}>
-                History
-              </h2>
-              <ul className="divide-y" style={{ borderColor: 'var(--color-border-subtle)' }}>
-                {history.map((item) => (
-                  <HistoryRow key={item.id} item={item} />
-                ))}
-              </ul>
-            </AccountCard>
-          )}
-        </>
+            {history.length > 0 && (
+              <AccountCard padded={false} label="History">
+                <h2 className="px-5 pb-1 pt-4 text-heading-m" style={{ color: 'var(--color-ink-primary)' }}>
+                  History
+                </h2>
+                <ul className="divide-y" style={{ borderColor: 'var(--color-border-subtle)' }}>
+                  {history.map((item) => (
+                    <HistoryRow key={item.id} item={item} />
+                  ))}
+                </ul>
+              </AccountCard>
+            )}
+          </div>
+
+          <div className="grid gap-5 md:grid-cols-2 xl:col-span-4 xl:grid-cols-1 xl:content-start">
+            {featuredHold ? (
+              <>
+                <HoldLocationCard hold={featuredHold} sitePlan={sitePlan} />
+                {featuredHold.status === 'Approved - Awaiting Payment' && <BringToOfficeCard hold={featuredHold} now={now} />}
+              </>
+            ) : (
+              <HowHoldsWorkCard className="md:col-span-2 xl:col-span-1" />
+            )}
+          </div>
+        </div>
       )}
 
       <Modal

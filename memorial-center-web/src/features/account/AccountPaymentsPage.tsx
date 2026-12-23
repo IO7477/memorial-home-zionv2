@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { AlertTriangle, Building2, Download, Landmark } from 'lucide-react'
+import { AlertTriangle, Download } from 'lucide-react'
 import { useState } from 'react'
 import { PaymentStatusBadge } from '../../components/PaymentStatusBadge'
 import { Button } from '../../components/ui/Button'
@@ -10,8 +10,8 @@ import { accountService, computePlanTotals } from '../../services/accountService
 import type { Installment, InstallmentPlan } from '../../types/schemas'
 import { useAuth } from '../auth/authContext'
 import { formatDateLong, formatMonthYear, formatPhp } from './accountFormat'
-import { dueCountdownLabel, installmentStrip, OFFICE_HOURS_LABEL } from './accountInsights'
-import { AccountCard, PlanBar } from './AccountVisuals'
+import { dueCountdownLabel, installmentStrip } from './accountInsights'
+import { AccountCard, HowToPayCard, PlanBar, PlanTimeline, RingProgress } from './AccountVisuals'
 import { useNow } from './useNow'
 
 /** What is owed now (overdue months, or the next one), then the two most recent payments. */
@@ -152,118 +152,119 @@ export function AccountPaymentsPage() {
         </div>
       )}
 
-      <AccountCard className="space-y-3">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <p className="text-body-s" style={{ color: 'var(--color-ink-secondary)' }}>
-            <span className="mr-1.5 text-display-m tabular-nums" style={{ color: 'var(--color-ink-primary)' }}>
-              {formatPhp(totals.paidAmount)}
-            </span>
-            paid of {formatPhp(plan.totalPrice)}
-          </p>
-          <span className="text-label-s tabular-nums" style={{ color: 'var(--color-ink-secondary)' }}>
-            {totals.percentPaid}% paid
-          </span>
+      <AccountCard className="grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-center">
+        <div className="space-y-5">
+          <div className="flex flex-wrap items-center gap-5">
+            <RingProgress
+              value={totals.percentPaid / 100}
+              size={120}
+              stroke={12}
+              label={`${totals.percentPaid}% of ${formatPhp(plan.totalPrice)} paid`}
+            >
+              <span className="text-display-m tabular-nums leading-none" style={{ color: 'var(--color-brand-primary)' }}>
+                {totals.percentPaid}%
+              </span>
+              <span className="mt-1 text-[11px] leading-none" style={{ color: 'var(--color-ink-secondary)' }}>
+                paid
+              </span>
+            </RingProgress>
+            <div className="min-w-0 space-y-1">
+              <p className="text-overline" style={{ color: 'var(--color-brand-accent-ink)' }}>
+                Paid so far
+              </p>
+              <p className="text-display-l tabular-nums" style={{ color: 'var(--color-ink-primary)' }}>
+                {formatPhp(totals.paidAmount)}
+              </p>
+              <p className="text-caption" style={{ color: 'var(--color-ink-secondary)' }}>
+                of {formatPhp(plan.totalPrice)} · {formatPhp(plan.monthlyAmount)} a month
+              </p>
+            </div>
+          </div>
+          <PlanBar plan={plan} totals={totals} />
         </div>
-        <PlanBar plan={plan} totals={totals} />
+        <div className="min-w-0 lg:border-l lg:pl-6" style={{ borderColor: 'var(--color-border-subtle)' }}>
+          <PlanTimeline plan={plan} />
+        </div>
       </AccountCard>
 
-      <AccountCard padded={false} label="Payment schedule">
-        <h2 className="px-5 pb-2 pt-4 text-heading-m" style={{ color: 'var(--color-ink-primary)' }}>
-          Schedule
-        </h2>
+      <div className="grid gap-5 xl:grid-cols-12">
+        <AccountCard padded={false} label="Payment schedule" className="self-start xl:col-span-8">
+          <h2 className="px-5 pb-2 pt-4 text-heading-m" style={{ color: 'var(--color-ink-primary)' }}>
+            Schedule
+          </h2>
 
-        <div
-          className={`${ROW_GRID} hidden border-y px-5 py-2 text-overline sm:grid`}
-          style={{
-            backgroundColor: 'var(--color-surface-canvas)',
-            borderColor: 'var(--color-border-subtle)',
-            color: 'var(--color-ink-secondary)',
-          }}
-          aria-hidden="true"
-        >
-          <span>#</span>
-          <span>Due date</span>
-          <span className="text-right">Amount</span>
-          <span>Status</span>
-          <span className="text-right">Receipt</span>
-        </div>
-
-        <ul className="divide-y" style={{ borderColor: 'var(--color-border-subtle)' }}>
-          {rows.map((row) => {
-            const isNext = row.number === nextNumber
-            return (
-              <li
-                key={row.number}
-                className={`${ROW_GRID} px-5 py-3 text-body-s`}
-                style={isNext ? { backgroundColor: 'var(--color-brand-accent-soft)' } : undefined}
-              >
-                <span className="tabular-nums" style={{ color: 'var(--color-ink-secondary)' }}>
-                  <span className="sr-only">Installment </span>#{row.number}
-                </span>
-                <span className="font-medium" style={{ color: 'var(--color-ink-primary)' }}>
-                  {formatDateLong(row.dueDate)}
-                </span>
-                <span className="text-right font-semibold tabular-nums" style={{ color: 'var(--color-ink-primary)' }}>
-                  {formatPhp(row.amount)}
-                </span>
-                <span className="col-start-2 sm:col-start-auto">
-                  {isNext ? (
-                    <StatusPill tone="accent" size="sm">
-                      {dueCountdownLabel(row.dueDate, now)}
-                    </StatusPill>
-                  ) : (
-                    <PaymentStatusBadge status={row.status} size="sm" />
-                  )}
-                </span>
-                <span className="text-right text-mono-s">
-                  {row.receiptNumber ? (
-                    <span style={{ color: 'var(--color-brand-primary)' }}>{row.receiptNumber}</span>
-                  ) : (
-                    <span style={{ color: 'var(--color-ink-secondary)' }} aria-label="No receipt yet">
-                      —
-                    </span>
-                  )}
-                </span>
-              </li>
-            )
-          })}
-        </ul>
-
-        <div className="border-t px-5 py-3" style={{ borderColor: 'var(--color-border-subtle)' }}>
-          <button
-            type="button"
-            onClick={() => setShowAll((prev) => !prev)}
-            aria-expanded={showAll}
-            className="text-label-s font-semibold hover:underline cursor-pointer"
-            style={{ color: 'var(--color-brand-primary)' }}
+          <div
+            className={`${ROW_GRID} hidden border-y px-5 py-2 text-overline sm:grid`}
+            style={{
+              backgroundColor: 'var(--color-surface-canvas)',
+              borderColor: 'var(--color-border-subtle)',
+              color: 'var(--color-ink-secondary)',
+            }}
+            aria-hidden="true"
           >
-            {showAll ? 'Show fewer' : `Show all ${plan.termMonths} installments`}
-          </button>
-        </div>
-      </AccountCard>
+            <span>#</span>
+            <span>Due date</span>
+            <span className="text-right">Amount</span>
+            <span>Status</span>
+            <span className="text-right">Receipt</span>
+          </div>
 
-      <AccountCard id="how-to-pay" label="How to pay" className="grid gap-3 text-body-s sm:grid-cols-2">
-        <p className="flex items-start gap-2.5">
-          <Building2 className="mt-0.5 h-4 w-4 shrink-0" style={{ color: 'var(--color-brand-primary)' }} aria-hidden="true" />
-          <span>
-            <strong style={{ color: 'var(--color-ink-primary)' }}>At the park office</strong>
-            <span style={{ color: 'var(--color-ink-secondary)' }}>
-              {' '}
-              · cash or check, {OFFICE_HOURS_LABEL}, receipt on the spot
-            </span>
-          </span>
-        </p>
-        <p className="flex items-start gap-2.5">
-          <Landmark className="mt-0.5 h-4 w-4 shrink-0" style={{ color: 'var(--color-brand-primary)' }} aria-hidden="true" />
-          <span>
-            <strong style={{ color: 'var(--color-ink-primary)' }}>Bank transfer</strong>
-            <span style={{ color: 'var(--color-ink-secondary)' }}>
-              {' '}
-              · to the account on your Contract to Sell; email the slip and lot code to care@memorialhomezion.ph
-            </span>
-          </span>
-        </p>
-      </AccountCard>
+          <ul className="divide-y" style={{ borderColor: 'var(--color-border-subtle)' }}>
+            {rows.map((row) => {
+              const isNext = row.number === nextNumber
+              return (
+                <li
+                  key={row.number}
+                  className={`${ROW_GRID} px-5 py-3 text-body-s`}
+                  style={isNext ? { backgroundColor: 'var(--color-brand-accent-soft)' } : undefined}
+                >
+                  <span className="tabular-nums" style={{ color: 'var(--color-ink-secondary)' }}>
+                    <span className="sr-only">Installment </span>#{row.number}
+                  </span>
+                  <span className="font-medium" style={{ color: 'var(--color-ink-primary)' }}>
+                    {formatDateLong(row.dueDate)}
+                  </span>
+                  <span className="text-right font-semibold tabular-nums" style={{ color: 'var(--color-ink-primary)' }}>
+                    {formatPhp(row.amount)}
+                  </span>
+                  <span className="col-start-2 sm:col-start-auto">
+                    {isNext ? (
+                      <StatusPill tone="accent" size="sm">
+                        {dueCountdownLabel(row.dueDate, now)}
+                      </StatusPill>
+                    ) : (
+                      <PaymentStatusBadge status={row.status} size="sm" />
+                    )}
+                  </span>
+                  <span className="text-right text-mono-s">
+                    {row.receiptNumber ? (
+                      <span style={{ color: 'var(--color-brand-primary)' }}>{row.receiptNumber}</span>
+                    ) : (
+                      <span style={{ color: 'var(--color-ink-secondary)' }} aria-label="No receipt yet">
+                        —
+                      </span>
+                    )}
+                  </span>
+                </li>
+              )
+            })}
+          </ul>
+
+          <div className="border-t px-5 py-3" style={{ borderColor: 'var(--color-border-subtle)' }}>
+            <button
+              type="button"
+              onClick={() => setShowAll((prev) => !prev)}
+              aria-expanded={showAll}
+              className="text-label-s font-semibold hover:underline cursor-pointer"
+              style={{ color: 'var(--color-brand-primary)' }}
+            >
+              {showAll ? 'Show fewer' : `Show all ${plan.termMonths} installments`}
+            </button>
+          </div>
+        </AccountCard>
+
+        <HowToPayCard now={now} className="self-start xl:col-span-4" />
+      </div>
     </div>
   )
 }

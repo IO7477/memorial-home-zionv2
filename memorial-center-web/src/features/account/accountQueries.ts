@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { useMemo } from 'react'
 import { accountService } from '../../services/accountService'
 import { lotService } from '../../services/lotService'
 import { sectionService } from '../../services/sectionService'
@@ -17,19 +18,20 @@ export function useAccountOverview() {
 
 export interface SitePlanData {
   sections: ParkSection[]
+  lots: Lot[]
   lotsById: Map<string, Lot>
 }
 
 /**
- * Sections and lots for the small locator maps, through the same services (and cache keys)
- * as the park map, so an edit made in the map editor shows here too. Undefined while loading.
+ * Sections and lots for the site-plan maps, through the same services (and cache keys) as the
+ * park map, so an edit made in the map editor shows here too. Undefined while loading; the same
+ * object between renders until the data changes, so maps can memoise on it.
  */
 export function useSitePlanData(): SitePlanData | undefined {
-  const sectionsQuery = useQuery({ queryKey: ['sections'], queryFn: () => sectionService.getAll() })
-  const lotsQuery = useQuery({ queryKey: ['lots'], queryFn: () => lotService.getAll() })
-  if (!sectionsQuery.data || !lotsQuery.data) return undefined
-  return {
-    sections: sectionsQuery.data,
-    lotsById: new Map(lotsQuery.data.map((lot) => [lot.id, lot])),
-  }
+  const { data: sections } = useQuery({ queryKey: ['sections'], queryFn: () => sectionService.getAll() })
+  const { data: lots } = useQuery({ queryKey: ['lots'], queryFn: () => lotService.getAll() })
+  return useMemo(
+    () => (sections && lots ? { sections, lots, lotsById: new Map(lots.map((lot) => [lot.id, lot])) } : undefined),
+    [sections, lots],
+  )
 }

@@ -121,7 +121,7 @@ export function SignedInCustomerHeader({
             borderColor: 'var(--color-border-subtle)',
           }}
         >
-          <div className="mx-auto flex h-full max-w-[1440px] items-center gap-4 px-8 lg:px-20">
+          <div className="flex h-full items-center gap-4 px-6 lg:px-10">
             <Link
               to="/account"
               className="flex shrink-0 items-center gap-2.5"

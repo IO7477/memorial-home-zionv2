@@ -18,7 +18,9 @@
 - **Customer Account Portal** (`/account`, role-gated to `Customer`):
   - `/account` (Overview), `/account/lots` (My lots), `/account/lots/:lotId` (Lot detail), `/account/payments` (Payments & OR receipts), `/account/holds` (Holds: 7-day holds plus inquiry history), `/account/profile` (Profile, reminders & password)
   - One header for a signed-in customer (`SignedInCustomerHeader`), on account pages and the park pages alike: Overview · My lots · Payments · Holds | Park map · Packages, with Profile & settings and Sign out in the name menu. No second row of tabs. Phones keep the top bar + bottom tab bar.
-  - Clock-based wording (greeting, office open/closed, hold and payment countdowns), the installment strip, the plan bar and the site-plan locator come from pure helpers in `src/features/account/accountInsights.ts`, tested in `npm test`; times use the park clock (Asia/Manila). The helpers take their data as arguments: pages read sections and lots through `sectionService`/`lotService` (`useSitePlanData` in `accountQueries.ts`), never from the seed.
+  - The signed-in header and the account pages run the full window width (no centred max-width column); wide screens use a 12-column grid. The public home slides keep their centred 1440px column.
+  - My lots shows all of a customer's lots on one map with each lot's details beside it: a lot close-up (`buildLotCloseup`: each lot drawn as its own plot among its neighbours, numbered like the lot cards) with a small park inset, falling back to the section view when lots are too far apart. The Holds page uses the same close-up for the held lot (dashed).
+  - Clock-based wording (greeting, office open/closed, hold and payment countdowns), the installment strip, the plan bar, dates to remember, the site-plan locator and the lot close-up come from pure helpers in `src/features/account/accountInsights.ts`, tested in `npm test`; times use the park clock (Asia/Manila). The helpers take their data as arguments: pages read sections and lots through `sectionService`/`lotService` (`useSitePlanData` in `accountQueries.ts`), never from the seed.
 - **Staff Portal** (`/staff`, desktop-first, role-gated via `StaffRouteGuard` with No Access card):
   - `/staff` (Dashboard — 4 role variants: Admin, Manager, Sales Agent, Cashier)
   - `/staff/map` (Map Editor — read-only for Cashier)
@@ -38,7 +40,7 @@
 ## Shared UI Component System
 - All new/refactored UI uses CSS custom properties from `src/styles/design-tokens.css` (no hard-coded hex colors in UI components) and the typography utilities in `src/index.css`.
 - Reusable primitives live in `src/components/ui/`: `Button`, `TextField`, `TextArea`, `SearchField`, `FilterSelect`, `Tab`/`TabList`, `Modal`, `Toast`/`ToastProvider` + `toastContext.ts`, and `DataState`.
-- Domain badges & shells: `StatusBadge`, `InquiryStatusBadge`, `PaymentStatusBadge`, `DataTable`, `AppShellStaff` (`StaffSidebar`), `AppShellCustomer` (`CustomerTopNav` for visitors), `PhoneTopBar`, `SignedInCustomerHeader`, `AccountNav` (`PhoneAccountTabBar`), the account visuals in `AccountVisuals.tsx` (`AccountCard`, `InstallmentStrip`/`PlanProgress`, `PlanBar`, `HoldTrackerCard`, `ParkLocatorMap`, `OfficeStrip`), and `PackageCard`.
+- Domain badges & shells: `StatusBadge`, `InquiryStatusBadge`, `PaymentStatusBadge`, `DataTable`, `AppShellStaff` (`StaffSidebar`), `AppShellCustomer` (`CustomerTopNav` for visitors), `PhoneTopBar`, `SignedInCustomerHeader`, `AccountNav` (`PhoneAccountTabBar`), the account visuals in `AccountVisuals.tsx` (`AccountCard`, `AccountHero`, `RingProgress`, `InstallmentStrip`/`PlanProgress`, `PlanTimeline`, `PlanBar`, `HoldTrackerCard`, `BringToOfficeCard`, `DatesCard`, `OfficeTiles`, `HowToPayCard`), the site-plan drawings in `SitePlanMaps.tsx` (`ParkLocatorMap`, `LotCloseupMap`, `SitePlanArt`), `LotsMapPanel`, and `PackageCard`.
 
 ## Design & Motion (Anime.js)
 - Follow `docs/design-tokens.css` (**Crisp Botanical & Slate + Gold Accent**).

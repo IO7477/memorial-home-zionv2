@@ -56,7 +56,7 @@ export function AccountLayout() {
       {/* Account sections live in the header; there is no second row of tabs. */}
       <SignedInCustomerHeader phoneTitle="My Account" />
 
-      <main className="mx-auto w-full max-w-[1280px] flex-1 px-4 py-6 pb-24 sm:px-8 md:py-8 md:pb-12">
+      <main className="w-full flex-1 px-4 py-6 pb-24 sm:px-6 md:py-8 md:pb-12 lg:px-10">
         <Outlet />
       </main>
 

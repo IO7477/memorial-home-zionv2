@@ -837,3 +837,122 @@ test('the park locator pins a lot inside its own lawn, drawn the same as on the 
   assert.ok(contains(zoomed.viewBox, pin.x, pin.y))
   assert.ok(zoomed.viewBox[2] < view.viewBox[2] / 2)
 })
+
+const centreOf = (pts) => {
+  const xs = pts.map((p) => p[0])
+  const ys = pts.map((p) => p[1])
+  return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2]
+}
+
+test('the lots close-up draws each owned lot as its own plot among its neighbours', () => {
+  const owned = ['L0142-H', 'L0141-H'].map((code) => app.SEED_LOTS.find((l) => l.code === code))
+  const view = app.insights.buildLotCloseup(app.SEED_SECTIONS, app.SEED_LOTS, { owned: owned.map((l) => l.id) })
+  assert.ok(view, 'two lots a few metres apart get a close-up')
+
+  const [x, y, w, h] = view.viewBox
+  const inFrame = ([px, py]) => px >= x && px <= x + w && py >= y && py <= y + h
+  const ownedPlots = view.plots.filter((p) => p.mark === 'owned')
+  assert.deepEqual(ownedPlots.map((p) => p.lotCode).sort(), ['L0141-H', 'L0142-H'])
+  for (const plot of ownedPlots) assert.ok(plot.points.every(inFrame), `${plot.lotCode} is fully in frame`)
+
+  // Plots are the same shapes the park map draws.
+  const section = app.SEED_SECTIONS.find((s) => s.id === 'memory-lawns-3')
+  const [placed] = app.projectSectionLotsToOverview(section, [owned[0]], app.MAPZION_SECTION_FITS)
+  assert.deepEqual(
+    ownedPlots.find((p) => p.lotId === owned[0].id).points,
+    placed.polygonCoords.map(([lat, lng]) => [lng, 800 - lat]),
+  )
+
+  // Neighbours fill the frame, and it is zoomed well past the section view.
+  const neighbours = view.plots.filter((p) => p.mark === null && p.points.some(inFrame))
+  assert.ok(neighbours.length >= 20)
+  const outline = view.sections.find((s) => s.id === 'memory-lawns-3')
+  const outlineXs = outline.points.map((p) => p[0])
+  assert.ok(w < (Math.max(...outlineXs) - Math.min(...outlineXs)) / 2)
+
+  // These lots sit at the section's edge: the frame leans toward the plots, not the road beside them.
+  const plotsMid = centreOf(neighbours.map((p) => centreOf(p.points)))
+  const ownedMid = centreOf(ownedPlots.flatMap((p) => p.points))
+  const frameMid = [x + w / 2, y + h / 2]
+  const gap = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1])
+  assert.ok(gap(frameMid, plotsMid) < gap(ownedMid, plotsMid))
+})
+
+test('a held lot gets its own close-up, marked as on hold', () => {
+  const held = app.SEED_LOTS.find((l) => l.code === 'L0015-B')
+  const view = app.insights.buildLotCloseup(app.SEED_SECTIONS, app.SEED_LOTS, { hold: [held.id] })
+  assert.ok(view)
+  const [x, y, w, h] = view.viewBox
+  const inFrame = ([px, py]) => px >= x && px <= x + w && py >= y && py <= y + h
+  const marked = view.plots.filter((p) => p.mark !== null)
+  assert.deepEqual(marked.map((p) => [p.lotCode, p.mark]), [['L0015-B', 'hold']])
+  assert.ok(marked[0].points.every(inFrame))
+  assert.ok(view.plots.filter((p) => p.mark === null && p.points.some(inFrame)).length >= 10)
+  assert.deepEqual(view.sections.filter((s) => s.highlighted), [], 'a hold is not shown as yours')
+})
+
+test('lots far apart get no close-up, so the map falls back to the section view', () => {
+  const near = app.SEED_LOTS.find((l) => l.code === 'L0142-H')
+  const centre = (lot) => {
+    const section = app.SEED_SECTIONS.find((s) => s.id === lot.sectionId)
+    const [placed] = app.projectSectionLotsToOverview(section, [lot], app.MAPZION_SECTION_FITS)
+    return centreOf(placed.polygonCoords.map(([lat, lng]) => [lng, 800 - lat]))
+  }
+  const [nx, ny] = centre(near)
+  const far = app.SEED_LOTS.filter((l) => l.sectionId === 'memory-lawns-1')
+    .map((lot) => ({ lot, d: Math.hypot(centre(lot)[0] - nx, centre(lot)[1] - ny) }))
+    .sort((a, b) => b.d - a.d)[0]
+  assert.ok(far.d > 100, 'the test lot is across the park')
+  assert.equal(app.insights.buildLotCloseup(app.SEED_SECTIONS, app.SEED_LOTS, { owned: [near.id, far.lot.id] }), null)
+})
+
+test('a hold on its own zooms the map to the held lot’s section, without marking it as yours', () => {
+  const lot = app.SEED_LOTS.find((l) => l.code === 'L0015-B')
+  assert.equal(lot.sectionId, 'memory-lawns-1')
+  const view = app.insights.buildParkLocator(app.SEED_SECTIONS, [{ lot, kind: 'hold' }], 'section')
+
+  assert.deepEqual(view.sections.filter((s) => s.highlighted), [])
+  const [x, y, w, h] = view.viewBox
+  const outline = app.MAPZION_SECTION_POLYGONS['memory-lawns-1'].map(([lat, lng]) => [lng, 800 - lat])
+  for (const [px, py] of outline) {
+    assert.ok(px >= x && px <= x + w && py >= y && py <= y + h, 'the whole section is in frame')
+  }
+  const park = app.insights.buildParkLocator(app.SEED_SECTIONS, [{ lot, kind: 'hold' }], 'park')
+  assert.ok(w < park.viewBox[2] / 2, 'zoomed in compared with the whole park')
+})
+
+test('the hold ring shows days left out of the hold’s 7 days', () => {
+  const now = manila('2026-12-23T07:53:00')
+  assert.deepEqual(app.insights.holdWindow('2026-12-20', '2026-12-27', now), { totalDays: 7, daysLeft: 4 })
+  assert.deepEqual(app.insights.holdWindow('2026-12-20', '2026-12-27', manila('2026-12-28T09:00:00')), { totalDays: 7, daysLeft: 0 })
+})
+
+test('dates to remember: hold deadline, next installments and anniversaries, soonest first', () => {
+  const now = manila('2026-12-23T07:53:00')
+  const plan = samplePlan((n) => (n <= 13 ? 'Paid' : 'Upcoming'))
+  const hold = {
+    id: 'HR-T', lotId: 'lot-t', lotCode: 'L0015-B', sectionId: 'memory-lawns-1', sectionName: 'Memory Lawns 1',
+    type: 'Hold Request', status: 'Approved - Awaiting Payment', price: 85000, downPayment: 17000,
+    submittedAt: '2026-12-20', expiresAt: '2026-12-27',
+  }
+  const lots = [{ lotCode: 'L0141-H', restingPlace: { fullName: 'Ramon D. Santos', birthDate: '1950-05-12', deathDate: '2023-04-14', intermentDate: '2023-04-18' } }]
+  const dates = app.insights.upcomingDates({ hold, plan, lots }, now)
+  assert.deepEqual(
+    dates.map((d) => [d.date, d.kind, d.title, d.detail]),
+    [
+      ['2026-12-27', 'hold', 'Hold ends · L0015-B', 'Pay ₱ 17,000 down at the office'],
+      ['2027-01-05', 'installment', 'Installment 14', '₱ 1,888.89'],
+      ['2027-02-05', 'installment', 'Installment 15', '₱ 1,888.89'],
+      ['2027-04-14', 'anniversary', 'Ramon D. Santos', '4th anniversary'],
+    ],
+  )
+  // Later in the year the anniversary comes first, and the plan's last month shows when there's room.
+  const later = app.insights.upcomingDates({ hold: null, plan, lots }, manila('2028-04-06T10:00:00'), 6)
+  assert.deepEqual(later.map((d) => d.kind), ['anniversary', 'installment', 'installment', 'plan-end'])
+  assert.equal(later[0].detail, '5th anniversary')
+  // How far off each date is, in park days.
+  assert.equal(app.insights.untilLabel('2026-12-23', now), 'Today')
+  assert.equal(app.insights.untilLabel('2026-12-24', now), 'Tomorrow')
+  assert.equal(app.insights.untilLabel('2026-12-27', now), 'In 4 days')
+  assert.equal(app.insights.untilLabel('2027-04-14', now), 'In 4 months')
+})
