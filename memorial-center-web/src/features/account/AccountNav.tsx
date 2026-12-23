@@ -2,14 +2,6 @@ import { Clock, Home, MapPin, Receipt, User } from 'lucide-react'
 
 export type AccountTabKey = 'overview' | 'lots' | 'payments' | 'holds' | 'profile'
 
-const DESKTOP_TABS: ReadonlyArray<{ key: AccountTabKey; label: string }> = [
-  { key: 'overview', label: 'Overview' },
-  { key: 'lots', label: 'My lots' },
-  { key: 'payments', label: 'Payments' },
-  { key: 'holds', label: 'Inquiries & holds' },
-  { key: 'profile', label: 'Profile' },
-]
-
 const PHONE_TABS: ReadonlyArray<{
   key: AccountTabKey
   label: string
@@ -26,40 +18,6 @@ export interface AccountNavProps {
   active: AccountTabKey
   onSelect: (tab: AccountTabKey) => void
   className?: string
-}
-
-export function AccountTabs({ active, onSelect, className = '' }: AccountNavProps) {
-  return (
-    <nav
-      aria-label="Account sections"
-      className={`flex items-center gap-7 border-b border-[var(--color-border-subtle)] overflow-x-auto ${className}`}
-    >
-      {DESKTOP_TABS.map(({ key, label }) => {
-        const isActive = active === key
-        return (
-          <button
-            key={key}
-            type="button"
-            onClick={() => onSelect(key)}
-            aria-current={isActive ? 'page' : undefined}
-            className="relative h-[39px] whitespace-nowrap text-label-m transition-colors cursor-pointer"
-            style={{
-              color: isActive ? 'var(--color-brand-primary)' : 'var(--color-ink-secondary)',
-            }}
-          >
-            {label}
-            {isActive && (
-              <span
-                className="absolute inset-x-0 bottom-[-1px] h-[2px] rounded-full"
-                style={{ backgroundColor: 'var(--color-brand-primary)' }}
-                aria-hidden="true"
-              />
-            )}
-          </button>
-        )
-      })}
-    </nav>
-  )
 }
 
 export function PhoneAccountTabBar({ active, onSelect, className = '' }: AccountNavProps) {

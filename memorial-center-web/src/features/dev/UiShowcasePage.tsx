@@ -2,15 +2,12 @@ import { DashboardKitShowcase } from './DashboardKitShowcase'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Mail, Plus, Search, Trash2 } from 'lucide-react'
 import { useState } from 'react'
-import {
-  CustomerAccountHeader,
-  CustomerTopNav,
-  PhoneTopBar,
-} from '../../components/AppShellCustomer'
+import { CustomerTopNav } from '../../components/AppShellCustomer'
 import { StaffSidebar } from '../../components/AppShellStaff'
 import { DataTable } from '../../components/DataTable'
 import type { StaffTableFeatures } from '../../components/dataTableConfig'
 import { InquiryStatusBadge } from '../../components/InquiryStatusBadge'
+import { PhoneTopBar } from '../../components/PhoneTopBar'
 import { PaymentStatusBadge } from '../../components/PaymentStatusBadge'
 import { StatusBadge } from '../../components/StatusBadge'
 import { Button } from '../../components/ui/Button'
@@ -23,7 +20,7 @@ import { TextArea } from '../../components/ui/TextArea'
 import { TextField } from '../../components/ui/TextField'
 import { useToast } from '../../components/ui/toastContext'
 import type { InquiryStatus, LotStatus } from '../../types/schemas'
-import { AccountTabs, PhoneAccountTabBar, type AccountTabKey } from '../account/AccountNav'
+import { PhoneAccountTabBar, type AccountTabKey } from '../account/AccountNav'
 import { PackageCard } from '../customer/PackageCard'
 import { MapLegend } from '../map/MapLegend'
 import type { StaffRole } from '../staff/staffPermissions'
@@ -527,17 +524,10 @@ export function UiShowcasePage() {
           />
         </SectionCard>
 
-        <SectionCard title="7. Navigation Shells & Package Cards" subtitle="StaffSidebar (role-gated), CustomerTopNav, CustomerAccountHeader, PhoneTopBar, AccountTabs, PackageCard">
+        <SectionCard title="7. Navigation Shells & Package Cards" subtitle="StaffSidebar (role-gated), CustomerTopNav, PhoneTopBar, PhoneAccountTabBar, PackageCard">
           <div className="space-y-4">
             <div className="overflow-x-auto rounded-[var(--radius-lg)] border" style={{ borderColor: 'var(--color-border-subtle)' }}>
               <CustomerTopNav activeKey="home" />
-            </div>
-            <div className="overflow-x-auto rounded-[var(--radius-lg)] border" style={{ borderColor: 'var(--color-border-subtle)' }}>
-              <CustomerAccountHeader
-                activeKey="account"
-                userName="Maria Clara Santos"
-                notificationCount={2}
-              />
             </div>
             <div className="max-w-[390px] overflow-hidden rounded-[var(--radius-lg)] border" style={{ borderColor: 'var(--color-border-subtle)' }}>
               <PhoneTopBar />
@@ -546,8 +536,6 @@ export function UiShowcasePage() {
               </div>
               <PhoneAccountTabBar active={accountTab} onSelect={setAccountTab} />
             </div>
-
-            <AccountTabs active={accountTab} onSelect={setAccountTab} />
 
             <div className="flex flex-wrap gap-2 items-center pt-2">
               <span className="text-label-s" style={{ color: 'var(--color-ink-secondary)' }}>

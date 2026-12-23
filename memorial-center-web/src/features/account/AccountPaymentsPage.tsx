@@ -4,14 +4,30 @@ import { useState } from 'react'
 import { PaymentStatusBadge } from '../../components/PaymentStatusBadge'
 import { Button } from '../../components/ui/Button'
 import { DataState } from '../../components/ui/DataState'
+import { StatusPill } from '../../components/ui/StatusPill'
 import { useToast } from '../../components/ui/toastContext'
 import { accountService, computePlanTotals } from '../../services/accountService'
+import type { Installment, InstallmentPlan } from '../../types/schemas'
 import { useAuth } from '../auth/authContext'
-import { formatDateLong, formatPhp } from './accountFormat'
+import { formatDateLong, formatMonthYear, formatPhp } from './accountFormat'
+import { dueCountdownLabel, installmentStrip, OFFICE_HOURS_LABEL } from './accountInsights'
+import { AccountCard, PlanBar } from './AccountVisuals'
+import { useNow } from './useNow'
+
+/** What is owed now (overdue months, or the next one), then the two most recent payments. */
+function scheduleHighlights(plan: InstallmentPlan, nextNumber: number | null): Installment[] {
+  const owed = plan.installments.filter((i) => i.status === 'Overdue' || i.number === nextNumber)
+  const lastPaid = plan.installments.filter((i) => i.status === 'Paid').slice(-2).reverse()
+  return [...owed, ...lastPaid]
+}
+
+const ROW_GRID =
+  'grid grid-cols-[2.25rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 sm:grid-cols-[2.5rem_minmax(0,1fr)_7rem_8.5rem_7.5rem]'
 
 export function AccountPaymentsPage() {
   const { user } = useAuth()
   const { toast } = useToast()
+  const now = useNow()
   const [showAll, setShowAll] = useState(false)
 
   const plansQuery = useQuery({
@@ -22,16 +38,9 @@ export function AccountPaymentsPage() {
 
   if (plansQuery.isLoading) {
     return (
-      <div className="space-y-5">
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {[1, 2, 3, 4].map((idx) => (
-            <div
-              key={idx}
-              className="h-24 animate-pulse rounded-[var(--radius-xl)] border bg-[var(--color-surface-subtle)]/50"
-              style={{ borderColor: 'var(--color-border-subtle)' }}
-            />
-          ))}
-        </div>
+      <div className="space-y-5" role="status" aria-label="Loading payments">
+        <div className="h-12 w-64 animate-pulse rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)]" />
+        <div className="h-32 animate-pulse rounded-[var(--radius-xl)] bg-[var(--color-surface-subtle)]/50" />
         <div className="h-72 animate-pulse rounded-[var(--radius-xl)] bg-[var(--color-surface-subtle)]/40" />
       </div>
     )
@@ -55,33 +64,25 @@ export function AccountPaymentsPage() {
         <h1 className="text-display-l" style={{ color: 'var(--color-ink-primary)' }}>
           Payments
         </h1>
-        <div
-          className="rounded-[var(--radius-xl)] border"
-          style={{
-            backgroundColor: 'var(--color-surface-card)',
-            borderColor: 'var(--color-border-subtle)',
-          }}
-        >
+        <AccountCard padded={false}>
           <DataState
             kind="empty"
-            title="No active payment schedule"
-            description="When you purchase a lot on installment, your monthly schedule and official receipts appear here."
+            title="No payment schedule"
+            description="A lot bought on installment shows its monthly schedule and receipts here."
           />
-        </div>
+        </AccountCard>
       </div>
     )
   }
 
   const totals = computePlanTotals(plan)
   const firstOverdue = totals.overdueInstallments[0] ?? null
-  const defaultRows = plan.installments.filter(
-    (inst) => inst.number >= Math.max(1, (totals.nextInstallment?.number ?? 14) - 3),
-  )
-  const visibleRows = showAll ? plan.installments : defaultRows.slice(0, 6)
+  const nextNumber = installmentStrip(plan).find((s) => s.state === 'next')?.number ?? null
+  const rows = showAll ? plan.installments : scheduleHighlights(plan, nextNumber)
 
   function handleDownloadStatement() {
     if (!plan) return
-    const rows = [
+    const csvRows = [
       ['Installment #', 'Due Date', 'Amount (PHP)', 'Status', 'Official Receipt'],
       ...plan.installments.map((i) => [
         String(i.number),
@@ -91,7 +92,7 @@ export function AccountPaymentsPage() {
         i.receiptNumber ?? '',
       ]),
     ]
-    const csv = rows.map((r) => r.map((v) => `"${v.replaceAll('"', '""')}"`).join(',')).join('\n')
+    const csv = csvRows.map((r) => r.map((v) => `"${v.replaceAll('"', '""')}"`).join(',')).join('\n')
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
@@ -107,15 +108,15 @@ export function AccountPaymentsPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-1">
           <h1 className="text-display-l" style={{ color: 'var(--color-ink-primary)' }}>
             Payments
           </h1>
           <p className="text-body-s" style={{ color: 'var(--color-ink-secondary)' }}>
-            <span className="text-mono-s">{plan.lotCode}</span> · {plan.termMonths}-month
-            installment plan
+            <span className="text-mono-s">{plan.lotCode}</span> · {plan.termMonths} monthly installments
+            {totals.finalDueDate ? ` · ends ${formatMonthYear(totals.finalDueDate)}` : ''}
           </p>
         </div>
 
@@ -131,21 +132,18 @@ export function AccountPaymentsPage() {
       {firstOverdue && (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-xl)] border px-4 py-3.5"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-xl)] border px-4 py-3"
           style={{
             backgroundColor: 'var(--color-status-error-soft)',
             borderColor: 'var(--color-lot-maintenance-border)',
-            color: 'var(--color-status-error)',
           }}
         >
-          <div className="flex items-center gap-2.5 text-body-s">
-            <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span style={{ color: 'var(--color-ink-primary)' }}>
-              Installment {firstOverdue.number} ({formatPhp(firstOverdue.amount)}) was due{' '}
-              {formatDateLong(firstOverdue.dueDate)} and is overdue. Please pay at the park
-              office or send a bank transfer with your lot code.
+          <p className="flex items-center gap-2.5 text-body-s" style={{ color: 'var(--color-ink-primary)' }}>
+            <AlertTriangle className="h-4 w-4 shrink-0" style={{ color: 'var(--color-status-error)' }} aria-hidden="true" />
+            <span>
+              {formatPhp(totals.overdueTotal)} is overdue since {formatDateLong(firstOverdue.dueDate)}.
             </span>
-          </div>
+          </p>
           <a href="#how-to-pay">
             <Button kind="secondary" size="sm">
               How to pay
@@ -154,207 +152,118 @@ export function AccountPaymentsPage() {
         </div>
       )}
 
-      {/* 4 Summary Cards */}
-      <section aria-label="Payment totals" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {[
-          { label: 'Total price', value: formatPhp(plan.totalPrice), tone: 'default' },
-          { label: 'Paid so far', value: formatPhp(totals.paidAmount), tone: 'success' },
-          { label: 'Balance', value: formatPhp(totals.balance), tone: 'default' },
-          firstOverdue
-            ? {
-                label: 'Overdue',
-                value: formatPhp(totals.overdueTotal),
-                tone: 'error',
-              }
-            : {
-                label: 'Next due',
-                value: totals.nextInstallment
-                  ? formatDateLong(totals.nextInstallment.dueDate)
-                  : 'Paid in full',
-                tone: 'default',
-              },
-        ].map((card) => (
-          <div
-            key={card.label}
-            className="rounded-[var(--radius-xl)] border p-5 space-y-1"
-            style={{
-              backgroundColor: 'var(--color-surface-card)',
-              borderColor: 'var(--color-border-subtle)',
-              boxShadow: 'var(--shadow-card)',
-            }}
-          >
-            <p className="text-caption" style={{ color: 'var(--color-ink-secondary)' }}>
-              {card.label}
-            </p>
-            <p
-              className="text-[24px] leading-8 font-medium tabular-nums"
-              style={{
-                fontFamily: 'var(--font-display)',
-                color:
-                  card.tone === 'error'
-                    ? 'var(--color-status-error)'
-                    : card.tone === 'success'
-                      ? 'var(--color-status-success)'
-                      : 'var(--color-ink-primary)',
-              }}
-            >
-              {card.value}
-            </p>
-          </div>
-        ))}
-      </section>
+      <AccountCard className="space-y-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <p className="text-body-s" style={{ color: 'var(--color-ink-secondary)' }}>
+            <span className="mr-1.5 text-display-m tabular-nums" style={{ color: 'var(--color-ink-primary)' }}>
+              {formatPhp(totals.paidAmount)}
+            </span>
+            paid of {formatPhp(plan.totalPrice)}
+          </p>
+          <span className="text-label-s tabular-nums" style={{ color: 'var(--color-ink-secondary)' }}>
+            {totals.percentPaid}% paid
+          </span>
+        </div>
+        <PlanBar plan={plan} totals={totals} />
+      </AccountCard>
 
-      <div className="grid gap-5 lg:grid-cols-3">
-        {/* Payment Schedule Table */}
-        <section
-          className="lg:col-span-2 rounded-[var(--radius-xl)] border overflow-hidden"
+      <AccountCard padded={false} label="Payment schedule">
+        <h2 className="px-5 pb-2 pt-4 text-heading-m" style={{ color: 'var(--color-ink-primary)' }}>
+          Schedule
+        </h2>
+
+        <div
+          className={`${ROW_GRID} hidden border-y px-5 py-2 text-overline sm:grid`}
           style={{
-            backgroundColor: 'var(--color-surface-card)',
+            backgroundColor: 'var(--color-surface-canvas)',
             borderColor: 'var(--color-border-subtle)',
-            boxShadow: 'var(--shadow-card)',
+            color: 'var(--color-ink-secondary)',
           }}
+          aria-hidden="true"
         >
-          <div
-            className="border-b px-6 py-4"
-            style={{ borderColor: 'var(--color-border-subtle)' }}
+          <span>#</span>
+          <span>Due date</span>
+          <span className="text-right">Amount</span>
+          <span>Status</span>
+          <span className="text-right">Receipt</span>
+        </div>
+
+        <ul className="divide-y" style={{ borderColor: 'var(--color-border-subtle)' }}>
+          {rows.map((row) => {
+            const isNext = row.number === nextNumber
+            return (
+              <li
+                key={row.number}
+                className={`${ROW_GRID} px-5 py-3 text-body-s`}
+                style={isNext ? { backgroundColor: 'var(--color-brand-accent-soft)' } : undefined}
+              >
+                <span className="tabular-nums" style={{ color: 'var(--color-ink-secondary)' }}>
+                  <span className="sr-only">Installment </span>#{row.number}
+                </span>
+                <span className="font-medium" style={{ color: 'var(--color-ink-primary)' }}>
+                  {formatDateLong(row.dueDate)}
+                </span>
+                <span className="text-right font-semibold tabular-nums" style={{ color: 'var(--color-ink-primary)' }}>
+                  {formatPhp(row.amount)}
+                </span>
+                <span className="col-start-2 sm:col-start-auto">
+                  {isNext ? (
+                    <StatusPill tone="accent" size="sm">
+                      {dueCountdownLabel(row.dueDate, now)}
+                    </StatusPill>
+                  ) : (
+                    <PaymentStatusBadge status={row.status} size="sm" />
+                  )}
+                </span>
+                <span className="text-right text-mono-s">
+                  {row.receiptNumber ? (
+                    <span style={{ color: 'var(--color-brand-primary)' }}>{row.receiptNumber}</span>
+                  ) : (
+                    <span style={{ color: 'var(--color-ink-secondary)' }} aria-label="No receipt yet">
+                      —
+                    </span>
+                  )}
+                </span>
+              </li>
+            )
+          })}
+        </ul>
+
+        <div className="border-t px-5 py-3" style={{ borderColor: 'var(--color-border-subtle)' }}>
+          <button
+            type="button"
+            onClick={() => setShowAll((prev) => !prev)}
+            aria-expanded={showAll}
+            className="text-label-s font-semibold hover:underline cursor-pointer"
+            style={{ color: 'var(--color-brand-primary)' }}
           >
-            <h2 className="text-heading-m" style={{ color: 'var(--color-ink-primary)' }}>
-              Payment schedule
-            </h2>
-            <p className="text-caption" style={{ color: 'var(--color-ink-secondary)' }}>
-              Due on the 5th of each month
-            </p>
-          </div>
+            {showAll ? 'Show fewer' : `Show all ${plan.termMonths} installments`}
+          </button>
+        </div>
+      </AccountCard>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr
-                  className="border-b text-overline"
-                  style={{
-                    backgroundColor: 'var(--color-surface-canvas)',
-                    borderColor: 'var(--color-border-subtle)',
-                    color: 'var(--color-ink-secondary)',
-                  }}
-                >
-                  <th className="px-6 py-2.5">#</th>
-                  <th className="px-4 py-2.5">Due date</th>
-                  <th className="px-4 py-2.5">Amount</th>
-                  <th className="px-4 py-2.5">Status</th>
-                  <th className="px-6 py-2.5 text-right">Receipt</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y" style={{ borderColor: 'var(--color-border-subtle)' }}>
-                {visibleRows.map((row) => (
-                  <tr key={row.number} className="text-body-s">
-                    <td className="px-6 py-3.5 tabular-nums font-medium">{row.number}</td>
-                    <td className="px-4 py-3.5">{formatDateLong(row.dueDate)}</td>
-                    <td className="px-4 py-3.5 tabular-nums font-medium">
-                      {formatPhp(row.amount)}
-                    </td>
-                    <td className="px-4 py-3.5">
-                      <PaymentStatusBadge status={row.status} size="sm" />
-                    </td>
-                    <td className="px-6 py-3.5 text-right text-mono-s">
-                      {row.receiptNumber ? (
-                        <span style={{ color: 'var(--color-brand-primary)' }}>
-                          {row.receiptNumber}
-                        </span>
-                      ) : (
-                        <span style={{ color: 'var(--color-ink-secondary)' }}>—</span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          <div
-            className="border-t px-6 py-3"
-            style={{ borderColor: 'var(--color-border-subtle)' }}
-          >
-            <button
-              type="button"
-              onClick={() => setShowAll((prev) => !prev)}
-              className="text-label-s font-semibold hover:underline cursor-pointer"
-              style={{ color: 'var(--color-brand-primary)' }}
-            >
-              {showAll
-                ? 'Show fewer installments'
-                : `Show all ${plan.termMonths} installments →`}
-            </button>
-          </div>
-        </section>
-
-        {/* How to Pay */}
-        <section
-          id="how-to-pay"
-          className="rounded-[var(--radius-xl)] border p-6 space-y-5 h-fit"
-          style={{
-            backgroundColor: 'var(--color-surface-card)',
-            borderColor: 'var(--color-border-subtle)',
-            boxShadow: 'var(--shadow-card)',
-          }}
-        >
-          <div>
-            <h2 className="text-heading-m" style={{ color: 'var(--color-ink-primary)' }}>
-              How to pay
-            </h2>
-            <p className="text-caption" style={{ color: 'var(--color-ink-secondary)' }}>
-              Payments are recorded by the park cashier
-            </p>
-          </div>
-
-          <div className="space-y-4">
-            <div className="flex items-start gap-3">
-              <Building2
-                className="mt-0.5 h-5 w-5 shrink-0"
-                style={{ color: 'var(--color-brand-primary)' }}
-                aria-hidden="true"
-              />
-              <div className="space-y-0.5 text-body-s">
-                <p className="font-semibold" style={{ color: 'var(--color-ink-primary)' }}>
-                  At the park office
-                </p>
-                <p style={{ color: 'var(--color-ink-secondary)' }}>
-                  Cash or check · Mon–Sat, 8 AM – 5 PM. You get an official receipt right
-                  away.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-start gap-3">
-              <Landmark
-                className="mt-0.5 h-5 w-5 shrink-0"
-                style={{ color: 'var(--color-brand-primary)' }}
-                aria-hidden="true"
-              />
-              <div className="space-y-0.5 text-body-s">
-                <p className="font-semibold" style={{ color: 'var(--color-ink-primary)' }}>
-                  Bank transfer
-                </p>
-                <p style={{ color: 'var(--color-ink-secondary)' }}>
-                  Use the bank details on your Contract to Sell. Email the deposit slip
-                  and your lot code to care@memorialhomezion.ph.
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div
-            className="rounded-[var(--radius-lg)] p-3.5 text-caption space-y-0.5"
-            style={{ backgroundColor: 'var(--color-surface-subtle)' }}
-          >
-            <p className="font-semibold" style={{ color: 'var(--color-ink-primary)' }}>
-              Questions?
-            </p>
-            <p style={{ color: 'var(--color-ink-secondary)' }}>
-              Call (075) 582-4190 or +63 917 842 1904.
-            </p>
-          </div>
-        </section>
-      </div>
+      <AccountCard id="how-to-pay" label="How to pay" className="grid gap-3 text-body-s sm:grid-cols-2">
+        <p className="flex items-start gap-2.5">
+          <Building2 className="mt-0.5 h-4 w-4 shrink-0" style={{ color: 'var(--color-brand-primary)' }} aria-hidden="true" />
+          <span>
+            <strong style={{ color: 'var(--color-ink-primary)' }}>At the park office</strong>
+            <span style={{ color: 'var(--color-ink-secondary)' }}>
+              {' '}
+              · cash or check, {OFFICE_HOURS_LABEL}, receipt on the spot
+            </span>
+          </span>
+        </p>
+        <p className="flex items-start gap-2.5">
+          <Landmark className="mt-0.5 h-4 w-4 shrink-0" style={{ color: 'var(--color-brand-primary)' }} aria-hidden="true" />
+          <span>
+            <strong style={{ color: 'var(--color-ink-primary)' }}>Bank transfer</strong>
+            <span style={{ color: 'var(--color-ink-secondary)' }}>
+              {' '}
+              · to the account on your Contract to Sell; email the slip and lot code to care@memorialhomezion.ph
+            </span>
+          </span>
+        </p>
+      </AccountCard>
     </div>
   )
 }

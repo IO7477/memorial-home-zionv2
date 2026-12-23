@@ -51,6 +51,7 @@ async function loadBundledAppModules() {
     export { MAPZION_SECTION_FITS } from ${JSON.stringify(
       path.join(srcDir, 'features/map/mapzionSectionFits.ts'),
     )};
+    export * as insights from ${JSON.stringify(path.join(srcDir, 'features/account/accountInsights.ts'))};
   `
 
   const bundle = await rolldown({
@@ -689,4 +690,150 @@ test('paying two overdue months at once clears both', async () => {
   const after = (await app.paymentService.getInstallmentAccounts(new Date())).find((a) => a.lotId === plan.lotId)
   assert.equal(after.overdueCount, 0)
   assert.equal(after.paidCount, plan.paidCount + 2)
+})
+
+// Manila is UTC+8 all year (no daylight saving), so these UTC instants are fixed park clock times.
+const manila = (isoLocal) => new Date(`${isoLocal}+08:00`)
+
+test('the account greeting follows the park clock: morning, afternoon, evening', () => {
+  assert.equal(app.insights.greetingFor(manila('2026-12-23T07:43:00')), 'Good morning')
+  assert.equal(app.insights.greetingFor(manila('2026-12-23T11:59:00')), 'Good morning')
+  assert.equal(app.insights.greetingFor(manila('2026-12-23T12:00:00')), 'Good afternoon')
+  assert.equal(app.insights.greetingFor(manila('2026-12-23T17:59:00')), 'Good afternoon')
+  assert.equal(app.insights.greetingFor(manila('2026-12-23T18:00:00')), 'Good evening')
+  assert.equal(app.insights.greetingFor(manila('2026-12-23T23:30:00')), 'Good evening')
+})
+
+test('the office line says whether the park office is open (Mon–Sat, 8 AM–5 PM)', () => {
+  const at = (iso) => app.insights.officeStatus(manila(iso))
+  // Wed Dec 23, 2026
+  assert.deepEqual(at('2026-12-23T07:43:00'), { isOpen: false, label: 'Office opens at 8:00 AM' })
+  assert.deepEqual(at('2026-12-23T08:00:00'), { isOpen: true, label: 'Office open until 5:00 PM' })
+  assert.deepEqual(at('2026-12-23T16:59:00'), { isOpen: true, label: 'Office open until 5:00 PM' })
+  assert.deepEqual(at('2026-12-23T17:00:00'), { isOpen: false, label: 'Office opens tomorrow at 8:00 AM' })
+  // Sat Dec 26 after closing, and all of Sun Dec 27
+  assert.deepEqual(at('2026-12-26T17:30:00'), { isOpen: false, label: 'Office opens Monday at 8:00 AM' })
+  assert.deepEqual(at('2026-12-27T10:00:00'), { isOpen: false, label: 'Office opens Monday at 8:00 AM' })
+  assert.deepEqual(at('2026-12-26T09:00:00'), { isOpen: true, label: 'Office open until 5:00 PM' })
+})
+
+test('a hold counts down in whole park days to the day it expires', () => {
+  const now = manila('2026-12-23T07:53:00')
+  assert.deepEqual(app.insights.holdCountdown('2026-12-27', now), { daysLeft: 4, label: '4 days left', urgent: false })
+  assert.deepEqual(app.insights.holdCountdown('2026-12-25', now), { daysLeft: 2, label: '2 days left', urgent: false })
+  assert.deepEqual(app.insights.holdCountdown('2026-12-24', now), { daysLeft: 1, label: '1 day left', urgent: true })
+  assert.deepEqual(app.insights.holdCountdown('2026-12-23', now), { daysLeft: 0, label: 'Expires today', urgent: true })
+  assert.deepEqual(app.insights.holdCountdown('2026-12-20', now), { daysLeft: -3, label: 'Expired', urgent: true })
+  // Late at night the park is already on the next day: 11:30 PM Dec 26 → 1 day left for Dec 27.
+  assert.equal(app.insights.holdCountdown('2026-12-27', manila('2026-12-26T23:30:00')).daysLeft, 1)
+  // At 12:30 AM Dec 27 the park is on its last day, even though UTC still reads Dec 26.
+  assert.equal(app.insights.holdCountdown('2026-12-27', manila('2026-12-27T00:30:00')).label, 'Expires today')
+})
+
+// A 36-month plan like Maria's: ₱85,000 lot, ₱17,000 down, ₱1,888.89 a month.
+function samplePlan(statusFor) {
+  return {
+    id: 'PLAN-TEST',
+    userId: 'usr-test',
+    lotId: 'lot-test',
+    lotCode: 'L0142-H',
+    sectionId: 'memory-lawns-3',
+    sectionName: 'Memory Lawns 3',
+    blockCode: 'L0142',
+    lotType: 'Lawn Lot',
+    totalPrice: 85000,
+    downPayment: 17000,
+    monthlyAmount: 1888.89,
+    termMonths: 36,
+    purchasedAt: '2025-11-20',
+    installments: Array.from({ length: 36 }, (_, i) => ({
+      number: i + 1,
+      dueDate: `20${25 + Math.floor((i + 11) / 12)}-${String(((i + 11) % 12) + 1).padStart(2, '0')}-05`,
+      amount: 1888.89,
+      status: statusFor(i + 1),
+    })),
+  }
+}
+
+test('the next installment counts down in park days to its due date', () => {
+  const now = manila('2026-12-23T07:53:00')
+  assert.equal(app.insights.dueCountdownLabel('2027-01-05', now), 'Due in 13 days')
+  assert.equal(app.insights.dueCountdownLabel('2026-12-24', now), 'Due tomorrow')
+  assert.equal(app.insights.dueCountdownLabel('2026-12-23', now), 'Due today')
+  assert.equal(app.insights.dueCountdownLabel('2026-12-05', now), 'Past due')
+})
+
+test('the payment strip marks paid months, the next one to pay, and overdue months', () => {
+  const states = (plan) => app.insights.installmentStrip(plan).map((s) => s.state)
+  const repeat = (n, v) => Array(n).fill(v)
+
+  const onTrack = samplePlan((n) => (n <= 13 ? 'Paid' : 'Upcoming'))
+  assert.deepEqual(states(onTrack), [...repeat(13, 'paid'), 'next', ...repeat(22, 'upcoming')])
+  assert.deepEqual(app.insights.installmentStrip(onTrack)[13], { number: 14, state: 'next' })
+
+  // Two months behind: those are what is owed now, so nothing else is marked next.
+  const behind = samplePlan((n) => (n <= 11 ? 'Paid' : n <= 13 ? 'Overdue' : n === 14 ? 'Due' : 'Upcoming'))
+  assert.deepEqual(states(behind), [...repeat(11, 'paid'), 'overdue', 'overdue', ...repeat(23, 'upcoming')])
+
+  const paidUp = samplePlan(() => 'Paid')
+  assert.deepEqual(states(paidUp), repeat(36, 'paid'))
+})
+
+test('the plan bar splits the lot price into down payment, installments paid and what is left', () => {
+  const breakdown = (plan) => app.insights.planBreakdown(plan, app.computePlanTotals(plan))
+  const onTrack = samplePlan((n) => (n <= 13 ? 'Paid' : 'Upcoming'))
+  assert.deepEqual(breakdown(onTrack), {
+    total: 85000,
+    downPayment: 17000,
+    installmentsPaid: 24555.57,
+    remaining: 43444.43,
+    paidCount: 13,
+    termMonths: 36,
+    shares: { downPayment: 20, installmentsPaid: 28.9, remaining: 51.1 },
+  })
+
+  const behind = samplePlan((n) => (n <= 11 ? 'Paid' : n <= 13 ? 'Overdue' : 'Upcoming'))
+  assert.deepEqual(breakdown(behind).shares, { downPayment: 20, installmentsPaid: 24.4, remaining: 55.6 })
+
+  // 36 × ₱1,888.89 rounds a few centavos over; the bar never runs past the price.
+  const paidUp = breakdown(samplePlan(() => 'Paid'))
+  assert.equal(paidUp.installmentsPaid, 68000)
+  assert.equal(paidUp.remaining, 0)
+  assert.deepEqual(paidUp.shares, { downPayment: 20, installmentsPaid: 80, remaining: 0 })
+})
+
+function pointInPolygon([x, y], points) {
+  let inside = false
+  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+    const [xi, yi] = points[i]
+    const [xj, yj] = points[j]
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside
+  }
+  return inside
+}
+
+test('the park locator pins a lot inside its own lawn, drawn the same as on the park map', () => {
+  const lot = app.SEED_LOTS.find((l) => l.code === 'L0142-H')
+  const view = app.insights.buildParkLocator(app.SEED_SECTIONS, [{ lot, kind: 'owned' }], 'park')
+
+  const highlighted = view.sections.filter((s) => s.highlighted)
+  assert.deepEqual(highlighted.map((s) => s.id), ['memory-lawns-3'])
+  // Site-plan space: x = lng, y = 800 − lat (the convention the park map uses).
+  const liveOutline = app.MAPZION_SECTION_POLYGONS['memory-lawns-3'].map(([lat, lng]) => [lng, 800 - lat])
+  assert.deepEqual(highlighted[0].points, liveOutline)
+
+  assert.equal(view.pins.length, 1)
+  const pin = view.pins[0]
+  assert.equal(pin.lotCode, 'L0142-H')
+  assert.ok(pointInPolygon([pin.x, pin.y], liveOutline), 'pin sits inside Memory Lawns 3')
+  for (const other of view.sections.filter((s) => s.id !== 'memory-lawns-3')) {
+    assert.ok(!pointInPolygon([pin.x, pin.y], other.points), `pin is not inside ${other.id}`)
+  }
+
+  const contains = ([x, y, w, h], px, py) => px >= x && px <= x + w && py >= y && py <= y + h
+  assert.ok(contains(view.viewBox, pin.x, pin.y))
+  // Zoomed to the lawn: smaller than the park view, and the pin is still in frame.
+  const zoomed = app.insights.buildParkLocator(app.SEED_SECTIONS, [{ lot, kind: 'owned' }], 'section')
+  assert.ok(contains(zoomed.viewBox, pin.x, pin.y))
+  assert.ok(zoomed.viewBox[2] < view.viewBox[2] / 2)
 })

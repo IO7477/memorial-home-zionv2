@@ -16,7 +16,9 @@
   - `/login`, `/login/forgot`, `/login/reset` (5-attempt lockout with 15-min countdown; routes `Customer` → `/account`, staff → `/staff`)
   - `/staff/login` → redirects to `/login`
 - **Customer Account Portal** (`/account`, role-gated to `Customer`):
-  - `/account` (Overview), `/account/lots` (My lots), `/account/lots/:lotId` (Lot detail), `/account/payments` (Payments & OR receipts), `/account/holds` (Inquiries & holds), `/account/profile` (Profile, reminders & password)
+  - `/account` (Overview), `/account/lots` (My lots), `/account/lots/:lotId` (Lot detail), `/account/payments` (Payments & OR receipts), `/account/holds` (Holds: 7-day holds plus inquiry history), `/account/profile` (Profile, reminders & password)
+  - One header for a signed-in customer (`SignedInCustomerHeader`), on account pages and the park pages alike: Overview · My lots · Payments · Holds | Park map · Packages, with Profile & settings and Sign out in the name menu. No second row of tabs. Phones keep the top bar + bottom tab bar.
+  - Clock-based wording (greeting, office open/closed, hold and payment countdowns), the installment strip, the plan bar and the site-plan locator come from pure helpers in `src/features/account/accountInsights.ts`, tested in `npm test`; times use the park clock (Asia/Manila). The helpers take their data as arguments: pages read sections and lots through `sectionService`/`lotService` (`useSitePlanData` in `accountQueries.ts`), never from the seed.
 - **Staff Portal** (`/staff`, desktop-first, role-gated via `StaffRouteGuard` with No Access card):
   - `/staff` (Dashboard — 4 role variants: Admin, Manager, Sales Agent, Cashier)
   - `/staff/map` (Map Editor — read-only for Cashier)
@@ -36,7 +38,7 @@
 ## Shared UI Component System
 - All new/refactored UI uses CSS custom properties from `src/styles/design-tokens.css` (no hard-coded hex colors in UI components) and the typography utilities in `src/index.css`.
 - Reusable primitives live in `src/components/ui/`: `Button`, `TextField`, `TextArea`, `SearchField`, `FilterSelect`, `Tab`/`TabList`, `Modal`, `Toast`/`ToastProvider` + `toastContext.ts`, and `DataState`.
-- Domain badges & shells: `StatusBadge`, `InquiryStatusBadge`, `PaymentStatusBadge`, `DataTable`, `AppShellStaff` (`StaffSidebar`), `AppShellCustomer` (`CustomerTopNav`, `CustomerAccountHeader`, `PhoneTopBar`), `AccountNav` (`AccountTabs`, `PhoneAccountTabBar`), and `PackageCard`.
+- Domain badges & shells: `StatusBadge`, `InquiryStatusBadge`, `PaymentStatusBadge`, `DataTable`, `AppShellStaff` (`StaffSidebar`), `AppShellCustomer` (`CustomerTopNav` for visitors), `PhoneTopBar`, `SignedInCustomerHeader`, `AccountNav` (`PhoneAccountTabBar`), the account visuals in `AccountVisuals.tsx` (`AccountCard`, `InstallmentStrip`/`PlanProgress`, `PlanBar`, `HoldTrackerCard`, `ParkLocatorMap`, `OfficeStrip`), and `PackageCard`.
 
 ## Design & Motion (Anime.js)
 - Follow `docs/design-tokens.css` (**Crisp Botanical & Slate + Gold Accent**).
